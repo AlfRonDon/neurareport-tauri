@@ -1,0 +1,99 @@
+{
+  "tokens": {
+    "scalars": [
+      "print_date",
+      "date_from",
+      "date_to",
+      "recipe_code"
+    ],
+    "row_tokens": [
+      "row_sl_no",
+      "row_recipe_name",
+      "row_recipe_code",
+      "row_no_of_batches"
+    ],
+    "totals": [
+      "total_batches"
+    ]
+  },
+  "mapping": {
+    "print_date": "PARAM:print_date",
+    "date_from": "PARAM:from_date",
+    "date_to": "PARAM:to_date",
+    "recipe_code": "PARAM:recipe_code",
+    "plant_name": "PARAM:plant_name",
+    "location": "PARAM:location",
+    "row_sl_no": "INDEX",
+    "row_recipe_name": "neuract__FEED_BATCHES.recipe_name",
+    "row_recipe_code": "neuract__FEED_BATCHES.recipe_name",
+    "row_no_of_batches": "neuract__FEED_BATCHES.__count__",
+    "total_batches": "COMPUTED"
+  },
+  "join": {
+    "parent_table": "neuract__FEED_BATCHES",
+    "parent_key": "end_ts",
+    "child_table": "neuract__FEED_BATCHES",
+    "child_key": "end_ts"
+  },
+  "date_columns": {
+    "neuract__FEED_BATCHES": "timestamp_utc"
+  },
+  "filters": {
+    "optional": {
+      "recipe_code": "neuract__FEED_BATCHES.recipe_name",
+      "date_from": "neuract__FEED_BATCHES.timestamp_utc",
+      "date_to": "neuract__FEED_BATCHES.timestamp_utc"
+    }
+  },
+  "reshape_rules": [],
+  "group_aggregate": {
+    "strategy": "group_by",
+    "group_columns": [
+      "recipe_name"
+    ],
+    "aggregations": {
+      "recipe_name": "first"
+    },
+    "count_as": "__count__"
+  },
+  "row_computed": {},
+  "totals_math": {
+    "total_batches": {
+      "op": "sum",
+      "column": "row_no_of_batches"
+    }
+  },
+  "formatters": {
+    "print_date": "date(DD/MM/YYYY)",
+    "date_from": "date(DD/MM/YYYY)",
+    "date_to": "date(DD/MM/YYYY)"
+  },
+  "order_by": {
+    "rows": [
+      "recipe_name ASC"
+    ]
+  },
+  "header_tokens": [
+    "print_date",
+    "date_from",
+    "date_to",
+    "recipe_code"
+  ],
+  "row_tokens": [
+    "row_sl_no",
+    "row_recipe_name",
+    "row_recipe_code",
+    "row_no_of_batches"
+  ],
+  "totals": {
+    "total_batches": "COMPUTED"
+  },
+  "row_order": [
+    "recipe_name ASC"
+  ],
+  "literals": {
+    "plant_name": "KUBER PREMIUM FEEDS",
+    "location": "JAKKAMCHARLA"
+  },
+  "format_header_tokens": true
+}

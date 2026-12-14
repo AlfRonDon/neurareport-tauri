@@ -175,6 +175,13 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             logger.warning("seed_data_failed", extra={"event": "seed_data_failed", "error": str(exc)})
 
+    if os.getenv("NEURA_BUNDLED_TEMPLATES", "true").lower() in {"1", "true", "yes"}:
+        try:
+            from backend.app.services.templates.bundled_seed import seed_bundled_templates
+            seed_bundled_templates(get_settings().uploads_dir)
+        except Exception as exc:
+            logger.warning("bundled_templates_failed", extra={"event": "bundled_templates_failed", "error": str(exc)})
+
     if not SCHEDULER_DISABLED and SCHEDULER is None:
         poll_seconds = max(int(os.getenv("NEURA_SCHEDULER_INTERVAL", "60") or "60"), 15)
         SCHEDULER = ReportScheduler(_scheduler_runner, poll_seconds=poll_seconds)

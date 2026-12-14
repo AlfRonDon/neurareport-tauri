@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Amps report</title>
+<style>
+  @page { size: A4 landscape; margin: 12mm 12mm 16mm 12mm;
+    @bottom-left { content: "Indian Industrial Machines Pvt. Ltd."; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 8.5pt; vertical-align: top; padding-left: 4mm; }
+    @bottom-center { content: "Page " counter(page) " of " counter(pages); font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 8.5pt; vertical-align: top; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 9pt; color: #000; }
+  .hdr { display: grid; grid-template-columns: 36% 28% 36%; border: 1px solid #000; margin-bottom: 2.5mm; padding: 1.5mm 2.5mm; }
+  .hdr .row { display: flex; padding: 0.6mm 0; }
+  .hdr .lbl { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 10.5pt; white-space: nowrap; }
+  .hdr .val { font-size: 9pt; padding-left: 1.5mm; align-self: center; }
+  .hdr .cell-label { width: 21mm; }
+  .hdr .cell-colon { width: 2mm; }
+  .hdr .pairs { justify-content: flex-start; align-items: baseline; gap: 1mm; white-space: nowrap; }
+  .hdr .pairs .lbl + .val + .lbl { margin-left: 2mm; }
+  .hdr .title { white-space: nowrap; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 16pt; font-weight: 700; text-align: center; align-self: end; }
+  .hdr .title.small { font-size: 14.5pt; }
+  .grid { width: 100%; border-collapse: collapse; border: 1px solid #000; }
+  .grid th { font-weight: 400; padding: 2.2mm 2mm; border-bottom: 1px solid #000; text-align: center; }
+  .grid td { padding: 0.9mm 2mm; vertical-align: top; }
+  .grid td.left, .grid th.left { text-align: left; }
+  .grid td.center { text-align: center; }
+  .grid td.right { text-align: right; }
+  .grid tfoot td { border-top: 1px solid #000; padding: 2.2mm 2mm; }
+  .grid .total-label { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 10.5pt; text-align: center; }
+  .grid thead { display: table-header-group; }
+  .grid tr { break-inside: avoid; }
+  .batch-block { margin-bottom: 3mm; }
+  .keep { break-inside: avoid; }
+  .grid th, .grid td { border: 1px solid #000; padding: 0.7mm 1.5mm; }
+  .grid th.left { background: #ffff00; text-align: left; }
+  .grid td.date { white-space: nowrap; }
+</style>
+</head>
+<body>
+  <div class="hdr"><div class="hdr-left"><div class="row"><span class="lbl cell-label">Plant name</span><span class="lbl cell-colon">:</span><span class="val">{plant_name}</span></div><div class="row"><span class="lbl cell-label">Location</span><span class="lbl cell-colon">:</span><span class="val">{location}</span></div><div class="row"><span class="lbl cell-label">Print Date</span><span class="lbl cell-colon">:</span><span class="val">{print_date}</span></div></div><div class="title">Amp's report</div><div class="hdr-right"></div></div>
+  <table class="grid">
+    <thead><tr><th class="left" style=width:16%>DATE</th><th class="">1-16 AMPS</th><th class="">1-08 AMPS</th><th class="">1-10 AMPS</th><th class="">1-24 AMPS</th><th class="">1-26 AMPS</th><th class="">2-08 AMPS</th><th class="">2-19 AMPS</th><th class="">2-21 AMPS</th><th class="">3-11.1 AMPS</th><th class="">6-10 AMPS</th><th class="">6-11 AMPS</th></tr></thead>
+    <tbody>
+      <tr><td class="left date">{row_date}</td><td class="right ">{row_amps_1_16}</td><td class="right ">{row_amps_1_08}</td><td class="right ">{row_amps_1_10}</td><td class="right ">{row_amps_1_24}</td><td class="right ">{row_amps_1_26}</td><td class="right ">{row_amps_2_08}</td><td class="right ">{row_amps_2_19}</td><td class="right ">{row_amps_2_21}</td><td class="right ">{row_amps_3_11_1}</td><td class="right ">{row_amps_6_10}</td><td class="right ">{row_amps_6_11}</td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

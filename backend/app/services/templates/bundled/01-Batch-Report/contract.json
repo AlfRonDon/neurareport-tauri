@@ -1,0 +1,281 @@
+{
+  "tokens": {
+    "scalars": [
+      "print_date",
+      "date_from",
+      "date_to",
+      "recipe_code",
+      "shift_filter"
+    ],
+    "row_tokens": [
+      "row_material_name",
+      "row_bin_no",
+      "row_set_wt",
+      "row_ach_wt",
+      "row_error_kg",
+      "row_error_pct"
+    ],
+    "totals": [
+      "batch_total_set_wt",
+      "batch_total_ach_wt",
+      "batch_total_error_kg",
+      "batch_total_error_pct"
+    ]
+  },
+  "mapping": {
+    "print_date": "PARAM:print_date",
+    "date_from": "PARAM:from_date",
+    "date_to": "PARAM:to_date",
+    "plant_name": "PARAM:plant_name",
+    "location": "PARAM:location",
+    "row_material_name": "MELT",
+    "row_bin_no": "MELT",
+    "row_set_wt": "MELT",
+    "row_ach_wt": "MELT",
+    "row_error_kg": "COMPUTED",
+    "row_error_pct": "COMPUTED",
+    "batch_total_set_wt": "COMPUTED",
+    "batch_total_ach_wt": "COMPUTED",
+    "batch_total_error_kg": "COMPUTED",
+    "batch_total_error_pct": "COMPUTED",
+    "recipe_code": "PARAM:recipe_code",
+    "shift_filter": "PARAM:shift_filter"
+  },
+  "join": {
+    "parent_table": "neuract__FEED_BATCH_WIDE",
+    "parent_key": "end_ts",
+    "child_table": "neuract__FEED_BATCH_WIDE",
+    "child_key": "end_ts"
+  },
+  "date_columns": {
+    "neuract__FEED_BATCH_WIDE": "timestamp_utc"
+  },
+  "filters": {
+    "optional": {
+      "date_from": "neuract__FEED_BATCH_WIDE.timestamp_utc",
+      "date_to": "neuract__FEED_BATCH_WIDE.timestamp_utc",
+      "recipe_code": "neuract__FEED_BATCH_WIDE.recipe_name",
+      "shift_filter": "neuract__FEED_BATCH_WIDE.shift_no"
+    }
+  },
+  "reshape_rules": [
+    {
+      "purpose": "Unpivot the 22 bin/hand-add slots into material rows per batch",
+      "strategy": "MELT",
+      "columns": [
+        {
+          "as": "row_material_name",
+          "from": [
+            "neuract__FEED_BATCH_WIDE.bin1_name",
+            "neuract__FEED_BATCH_WIDE.bin2_name",
+            "neuract__FEED_BATCH_WIDE.bin3_name",
+            "neuract__FEED_BATCH_WIDE.bin4_name",
+            "neuract__FEED_BATCH_WIDE.bin5_name",
+            "neuract__FEED_BATCH_WIDE.bin6_name",
+            "neuract__FEED_BATCH_WIDE.bin7_name",
+            "neuract__FEED_BATCH_WIDE.bin8_name",
+            "neuract__FEED_BATCH_WIDE.bin9_name",
+            "neuract__FEED_BATCH_WIDE.bin10_name",
+            "neuract__FEED_BATCH_WIDE.bin11_name",
+            "neuract__FEED_BATCH_WIDE.bin12_name",
+            "neuract__FEED_BATCH_WIDE.hand3_m1_name",
+            "neuract__FEED_BATCH_WIDE.hand3_m2_name",
+            "neuract__FEED_BATCH_WIDE.hand3_m3_name",
+            "neuract__FEED_BATCH_WIDE.hand3_m4_name",
+            "neuract__FEED_BATCH_WIDE.hand3_m5_name",
+            "neuract__FEED_BATCH_WIDE.hand4_m1_name",
+            "neuract__FEED_BATCH_WIDE.hand4_m2_name",
+            "neuract__FEED_BATCH_WIDE.hand4_m3_name",
+            "neuract__FEED_BATCH_WIDE.hand4_m4_name",
+            "neuract__FEED_BATCH_WIDE.hand4_m5_name"
+          ]
+        },
+        {
+          "as": "row_bin_no",
+          "from": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "H3-1",
+            "H3-2",
+            "H3-3",
+            "H3-4",
+            "H3-5",
+            "H4-1",
+            "H4-2",
+            "H4-3",
+            "H4-4",
+            "H4-5"
+          ]
+        },
+        {
+          "as": "row_set_wt",
+          "from": [
+            "neuract__FEED_BATCH_WIDE.bin1_set",
+            "neuract__FEED_BATCH_WIDE.bin2_set",
+            "neuract__FEED_BATCH_WIDE.bin3_set",
+            "neuract__FEED_BATCH_WIDE.bin4_set",
+            "neuract__FEED_BATCH_WIDE.bin5_set",
+            "neuract__FEED_BATCH_WIDE.bin6_set",
+            "neuract__FEED_BATCH_WIDE.bin7_set",
+            "neuract__FEED_BATCH_WIDE.bin8_set",
+            "neuract__FEED_BATCH_WIDE.bin9_set",
+            "neuract__FEED_BATCH_WIDE.bin10_set",
+            "neuract__FEED_BATCH_WIDE.bin11_set",
+            "neuract__FEED_BATCH_WIDE.bin12_set",
+            "neuract__FEED_BATCH_WIDE.hand3_m1_set",
+            "neuract__FEED_BATCH_WIDE.hand3_m2_set",
+            "neuract__FEED_BATCH_WIDE.hand3_m3_set",
+            "neuract__FEED_BATCH_WIDE.hand3_m4_set",
+            "neuract__FEED_BATCH_WIDE.hand3_m5_set",
+            "neuract__FEED_BATCH_WIDE.hand4_m1_set",
+            "neuract__FEED_BATCH_WIDE.hand4_m2_set",
+            "neuract__FEED_BATCH_WIDE.hand4_m3_set",
+            "neuract__FEED_BATCH_WIDE.hand4_m4_set",
+            "neuract__FEED_BATCH_WIDE.hand4_m5_set"
+          ]
+        },
+        {
+          "as": "row_ach_wt",
+          "from": [
+            "neuract__FEED_BATCH_WIDE.bin1_ach",
+            "neuract__FEED_BATCH_WIDE.bin2_ach",
+            "neuract__FEED_BATCH_WIDE.bin3_ach",
+            "neuract__FEED_BATCH_WIDE.bin4_ach",
+            "neuract__FEED_BATCH_WIDE.bin5_ach",
+            "neuract__FEED_BATCH_WIDE.bin6_ach",
+            "neuract__FEED_BATCH_WIDE.bin7_ach",
+            "neuract__FEED_BATCH_WIDE.bin8_ach",
+            "neuract__FEED_BATCH_WIDE.bin9_ach",
+            "neuract__FEED_BATCH_WIDE.bin10_ach",
+            "neuract__FEED_BATCH_WIDE.bin11_ach",
+            "neuract__FEED_BATCH_WIDE.bin12_ach",
+            "neuract__FEED_BATCH_WIDE.hand3_m1_ach",
+            "neuract__FEED_BATCH_WIDE.hand3_m2_ach",
+            "neuract__FEED_BATCH_WIDE.hand3_m3_ach",
+            "neuract__FEED_BATCH_WIDE.hand3_m4_ach",
+            "neuract__FEED_BATCH_WIDE.hand3_m5_ach",
+            "neuract__FEED_BATCH_WIDE.hand4_m1_ach",
+            "neuract__FEED_BATCH_WIDE.hand4_m2_ach",
+            "neuract__FEED_BATCH_WIDE.hand4_m3_ach",
+            "neuract__FEED_BATCH_WIDE.hand4_m4_ach",
+            "neuract__FEED_BATCH_WIDE.hand4_m5_ach"
+          ]
+        }
+      ]
+    }
+  ],
+  "row_computed": {
+    "row_error_kg": {
+      "op": "subtract",
+      "left": "row_ach_wt",
+      "right": "row_set_wt"
+    },
+    "row_error_pct": {
+      "op": "multiply",
+      "left": {
+        "op": "divide",
+        "numerator": {
+          "op": "subtract",
+          "left": "row_ach_wt",
+          "right": "row_set_wt"
+        },
+        "denominator": "row_set_wt"
+      },
+      "right": 100
+    }
+  },
+  "totals_math": {
+    "batch_total_set_wt": {
+      "op": "sum",
+      "column": "row_set_wt"
+    },
+    "batch_total_ach_wt": {
+      "op": "sum",
+      "column": "row_ach_wt"
+    },
+    "batch_total_error_kg": {
+      "op": "subtract",
+      "left": {
+        "op": "sum",
+        "column": "row_ach_wt"
+      },
+      "right": {
+        "op": "sum",
+        "column": "row_set_wt"
+      }
+    },
+    "batch_total_error_pct": {
+      "op": "multiply",
+      "left": {
+        "op": "divide",
+        "numerator": {
+          "op": "subtract",
+          "left": {
+            "op": "sum",
+            "column": "row_ach_wt"
+          },
+          "right": {
+            "op": "sum",
+            "column": "row_set_wt"
+          }
+        },
+        "denominator": {
+          "op": "sum",
+          "column": "row_set_wt"
+        }
+      },
+      "right": 100
+    }
+  },
+  "totals": {
+    "batch_total_set_wt": "COMPUTED",
+    "batch_total_ach_wt": "COMPUTED",
+    "batch_total_error_kg": "COMPUTED",
+    "batch_total_error_pct": "COMPUTED"
+  },
+  "formatters": {
+    "print_date": "date(DD/MM/YYYY)",
+    "date_from": "date(DD/MM/YYYY)",
+    "date_to": "date(DD/MM/YYYY)",
+    "row_set_wt": "grouped(2)",
+    "row_ach_wt": "grouped(2)",
+    "row_error_kg": "grouped(2)",
+    "batch_total_set_wt": "grouped(2)",
+    "batch_total_ach_wt": "grouped(2)",
+    "batch_total_error_kg": "grouped(2)",
+    "row_error_pct": "grouped(2)",
+    "batch_total_error_pct": "grouped(2)",
+    "duration_sec": "grouped(0)"
+  },
+  "header_tokens": [
+    "print_date",
+    "date_from",
+    "date_to",
+    "recipe_code",
+    "shift_filter"
+  ],
+  "row_tokens": [
+    "row_material_name",
+    "row_bin_no",
+    "row_set_wt",
+    "row_ach_wt",
+    "row_error_kg",
+    "row_error_pct"
+  ],
+  "row_order": [],
+  "literals": {
+    "plant_name": "KUBER PREMIUM FEEDS",
+    "location": "JAKKAMCHARLA"
+  },
+  "format_header_tokens": true
+}

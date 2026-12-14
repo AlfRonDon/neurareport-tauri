@@ -1,0 +1,111 @@
+{
+  "tokens": {
+    "scalars": [
+      "print_date",
+      "date_from",
+      "date_to"
+    ],
+    "row_tokens": [
+      "row_machine",
+      "run_date",
+      "start_time",
+      "end_time",
+      "duration_sec",
+      "shift_no",
+      "total_time",
+      "section_order"
+    ],
+    "totals": [
+      "total_duration_sec",
+      "total_duration_hms"
+    ]
+  },
+  "mapping": {
+    "print_date": "PARAM:print_date",
+    "date_from": "PARAM:from_date",
+    "date_to": "PARAM:to_date",
+    "plant_name": "PARAM:plant_name",
+    "location": "PARAM:location",
+    "run_date": "neuract__RUN_SESSION_ROWS.run_date",
+    "start_time": "neuract__RUN_SESSION_ROWS.start_time",
+    "end_time": "neuract__RUN_SESSION_ROWS.end_time",
+    "duration_sec": "neuract__RUN_SESSION_ROWS.duration_sec",
+    "shift_no": "neuract__RUN_SESSION_ROWS.shift_no",
+    "total_time": "neuract__RUN_SESSION_ROWS.total_time",
+    "section_order": "neuract__RUN_SESSION_ROWS.section_order",
+    "total_duration_sec": "COMPUTED",
+    "total_duration_hms": "COMPUTED",
+    "row_machine": "neuract__RUN_SESSION_ROWS.machine"
+  },
+  "join": {
+    "parent_table": "neuract__RUN_SESSION_ROWS",
+    "parent_key": "rowid",
+    "child_table": "neuract__RUN_SESSION_ROWS",
+    "child_key": "rowid"
+  },
+  "date_columns": {
+    "neuract__RUN_SESSION_ROWS": "timestamp_utc"
+  },
+  "filters": {
+    "optional": {
+      "date_from": "neuract__RUN_SESSION_ROWS.timestamp_utc",
+      "date_to": "neuract__RUN_SESSION_ROWS.timestamp_utc"
+    }
+  },
+  "reshape_rules": [],
+  "row_computed": {},
+  "totals_math": {
+    "total_duration_sec": {
+      "op": "sum",
+      "column": "duration_sec"
+    },
+    "total_duration_hms": {
+      "op": "format_hms",
+      "column": "duration_sec"
+    }
+  },
+  "formatters": {
+    "print_date": "date(DD/MM/YYYY)",
+    "duration_sec": "grouped(0)",
+    "total_duration_sec": "grouped(0)"
+  },
+  "order_by": {
+    "rows": [
+      "section_order ASC",
+      "machine_order ASC",
+      "timestamp_utc ASC"
+    ]
+  },
+  "header_tokens": [
+    "print_date",
+    "date_from",
+    "date_to"
+  ],
+  "row_tokens": [
+    "row_machine",
+    "run_date",
+    "start_time",
+    "end_time",
+    "duration_sec",
+    "shift_no",
+    "total_time",
+    "section_order"
+  ],
+  "totals": {
+    "total_duration_sec": "COMPUTED",
+    "total_duration_hms": "COMPUTED"
+  },
+  "row_order": [
+    "section_order ASC",
+    "machine_order ASC",
+    "timestamp_utc ASC"
+  ],
+  "literals": {
+    "plant_name": "KUBER PREMIUM FEEDS",
+    "location": "JAKKAMCHARLA"
+  },
+  "block_group_by": [
+    "section"
+  ],
+  "format_header_tokens": true
+}

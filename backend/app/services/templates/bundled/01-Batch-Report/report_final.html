@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Batch report</title>
+<style>
+  @page { size: A4; margin: 12mm 12mm 16mm 12mm;
+    @bottom-left { content: "Indian Industrial Machines Pvt. Ltd."; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 8.5pt; vertical-align: top; padding-left: 4mm; }
+    @bottom-center { content: "Page " counter(page) " of " counter(pages); font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 8.5pt; vertical-align: top; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 9pt; color: #000; }
+  .hdr { display: grid; grid-template-columns: 36% 28% 36%; border: 1px solid #000; margin-bottom: 2.5mm; padding: 1.5mm 2.5mm; }
+  .hdr .row { display: flex; padding: 0.6mm 0; }
+  .hdr .lbl { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 10.5pt; white-space: nowrap; }
+  .hdr .val { font-size: 9pt; padding-left: 1.5mm; align-self: center; }
+  .hdr .cell-label { width: 21mm; }
+  .hdr .cell-colon { width: 2mm; }
+  .hdr .pairs { justify-content: flex-start; align-items: baseline; gap: 1mm; white-space: nowrap; }
+  .hdr .pairs .lbl + .val + .lbl { margin-left: 2mm; }
+  .hdr .title { white-space: nowrap; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 16pt; font-weight: 700; text-align: center; align-self: end; }
+  .hdr .title.small { font-size: 14.5pt; }
+  .grid { width: 100%; border-collapse: collapse; border: 1px solid #000; }
+  .grid th { font-weight: 400; padding: 2.2mm 2mm; border-bottom: 1px solid #000; text-align: center; }
+  .grid td { padding: 0.9mm 2mm; vertical-align: top; }
+  .grid td.left, .grid th.left { text-align: left; }
+  .grid td.center { text-align: center; }
+  .grid td.right { text-align: right; }
+  .grid tfoot td { border-top: 1px solid #000; padding: 2.2mm 2mm; }
+  .grid .total-label { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 10.5pt; text-align: center; }
+  .grid thead { display: table-header-group; }
+  .grid tr { break-inside: avoid; }
+  .batch-block { margin-bottom: 3mm; }
+  .keep { break-inside: avoid; }
+  .meta { display: grid; grid-template-columns: 58% 42%; border: 1px solid #000; border-bottom: none; padding: 1.5mm 2.5mm; font-size: 9pt; }
+  .meta .row { display: grid; grid-template-columns: 30mm 4mm 1fr; padding: 0.8mm 0; }
+  .meta .meta-right .row { grid-template-columns: 34mm 4mm 1fr; }
+</style>
+</head>
+<body>
+  <div class="hdr"><div class="hdr-left"><div class="row"><span class="lbl cell-label">Plant name</span><span class="lbl cell-colon">:</span><span class="val">{plant_name}</span></div><div class="row"><span class="lbl cell-label">Location</span><span class="lbl cell-colon">:</span><span class="val">{location}</span></div><div class="row"><span class="lbl cell-label">Print Date</span><span class="lbl cell-colon">:</span><span class="val">{print_date}</span></div></div><div class="title">Batch report</div><div class="hdr-right"><div class="row pairs"><span class="lbl">Date :</span><span class="val">{date_from} to {date_to}</span></div><div class="row pairs"><span class="lbl">Recipe :</span><span class="val">{recipe_code}</span></div><div class="row pairs"><span class="lbl">Shift No :</span><span class="val">{shift_filter}</span></div></div></div>
+  <section class="batch-block keep">
+    <div class="meta">
+      <div class="meta-left">
+        <div class="row"><span class="k">Batch No</span><span>:</span><span>{batch_no}</span></div>
+        <div class="row"><span class="k">Batch Date</span><span>:</span><span>{batch_date}</span></div>
+        <div class="row"><span class="k">Shift No</span><span>:</span><span>{shift_no}</span></div>
+        <div class="row"><span class="k">Recipe Name</span><span>:</span><span>{recipe_name}</span></div>
+        <div class="row"><span class="k">Recipe Code</span><span>:</span><span>{recipe_name}</span></div>
+        <div class="row"><span class="k">Recipe No</span><span>:</span><span>-</span></div>
+      </div>
+      <div class="meta-right">
+        <div class="row"><span class="k">Batch Start</span><span>:</span><span>{start_time}</span></div>
+        <div class="row"><span class="k">Batch Stop</span><span>:</span><span>{stop_time}</span></div>
+        <div class="row"><span class="k">Duration (sec)</span><span>:</span><span>{duration_sec}</span></div>
+        <div class="row"><span class="k">Total Batch Count</span><span>:</span><span>{total_count}</span></div>
+      </div>
+    </div>
+  <table class="grid">
+    <thead><tr><th class="" style=width:12%>Bin No</th><th class="left" style=width:34%>Material Name</th><th class="">Set wt(Kg)</th><th class="">Ach wt(Kg)</th><th class="">Error(Kg)</th><th class="">Error %</th></tr></thead>
+    <tbody>
+      <tr><td class="center ">{row_bin_no}</td><td class="left ">{row_material_name}</td><td class="right ">{row_set_wt}</td><td class="right ">{row_ach_wt}</td><td class="right ">{row_error_kg}</td><td class="right ">{row_error_pct}</td></tr>
+    </tbody>
+    <tfoot><tr><td class="total-label" colspan="2">Total :</td><td class="right">{batch_total_set_wt}</td><td class="right">{batch_total_ach_wt}</td><td class="right">{batch_total_error_kg}</td><td class="right">{batch_total_error_pct}</td></tr></tfoot>
+  </table>
+  </section>
+</body>
+</html>

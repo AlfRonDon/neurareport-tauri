@@ -1,0 +1,104 @@
+{
+  "tokens": {
+    "scalars": [
+      "print_date",
+      "date_from",
+      "date_to"
+    ],
+    "row_tokens": [
+      "row_date",
+      "row_amps_1_16",
+      "row_amps_1_08",
+      "row_amps_1_10",
+      "row_amps_1_24",
+      "row_amps_1_26",
+      "row_amps_2_08",
+      "row_amps_2_19",
+      "row_amps_2_21",
+      "row_amps_3_11_1",
+      "row_amps_6_10",
+      "row_amps_6_11"
+    ],
+    "totals": []
+  },
+  "mapping": {
+    "print_date": "PARAM:print_date",
+    "date_from": "PARAM:from_date",
+    "date_to": "PARAM:to_date",
+    "plant_name": "PARAM:plant_name",
+    "location": "PARAM:location",
+    "row_date": "neuract__AMPS_1MIN.reading_time",
+    "row_amps_1_16": "neuract__AMPS_1MIN.amps_1_16",
+    "row_amps_1_08": "neuract__AMPS_1MIN.amps_1_08",
+    "row_amps_1_10": "neuract__AMPS_1MIN.amps_1_10",
+    "row_amps_1_24": "neuract__AMPS_1MIN.amps_1_24",
+    "row_amps_1_26": "neuract__AMPS_1MIN.amps_1_26",
+    "row_amps_2_08": "neuract__AMPS_1MIN.amps_2_08",
+    "row_amps_2_19": "neuract__AMPS_1MIN.amps_2_19",
+    "row_amps_2_21": "neuract__AMPS_1MIN.amps_2_21",
+    "row_amps_3_11_1": "neuract__AMPS_1MIN.amps_3_11_1",
+    "row_amps_6_10": "neuract__AMPS_1MIN.amps_6_10",
+    "row_amps_6_11": "neuract__AMPS_1MIN.amps_6_11"
+  },
+  "join": {
+    "parent_table": "neuract__AMPS_1MIN",
+    "parent_key": "timestamp_utc",
+    "child_table": "neuract__AMPS_1MIN",
+    "child_key": "timestamp_utc"
+  },
+  "date_columns": {
+    "neuract__AMPS_1MIN": "timestamp_utc"
+  },
+  "filters": {
+    "optional": {
+      "date_from": "neuract__AMPS_1MIN.timestamp_utc",
+      "date_to": "neuract__AMPS_1MIN.timestamp_utc"
+    }
+  },
+  "reshape_rules": [],
+  "row_computed": {},
+  "totals_math": {},
+  "formatters": {
+    "print_date": "date(DD/MM/YYYY)",
+    "row_amps_1_16": "number(1)",
+    "row_amps_1_08": "number(1)",
+    "row_amps_1_10": "number(1)",
+    "row_amps_1_24": "number(1)",
+    "row_amps_1_26": "number(1)",
+    "row_amps_2_08": "number(1)",
+    "row_amps_2_19": "number(1)",
+    "row_amps_2_21": "number(1)",
+    "row_amps_3_11_1": "number(1)",
+    "row_amps_6_10": "number(1)",
+    "row_amps_6_11": "number(1)"
+  },
+  "order_by": {
+    "rows": []
+  },
+  "header_tokens": [
+    "print_date",
+    "date_from",
+    "date_to"
+  ],
+  "row_tokens": [
+    "row_date",
+    "row_amps_1_16",
+    "row_amps_1_08",
+    "row_amps_1_10",
+    "row_amps_1_24",
+    "row_amps_1_26",
+    "row_amps_2_08",
+    "row_amps_2_19",
+    "row_amps_2_21",
+    "row_amps_3_11_1",
+    "row_amps_6_10",
+    "row_amps_6_11"
+  ],
+  "totals": {},
+  "row_order": [],
+  "literals": {
+    "plant_name": "KUBER PREMIUM FEEDS",
+    "location": "JAKKAMCHARLA"
+  },
+  "format_header_tokens": true
+}

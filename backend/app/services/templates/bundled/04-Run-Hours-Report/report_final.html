@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Machine runtime</title>
+<style>
+  @page { size: A4; margin: 12mm 12mm 16mm 12mm;
+    @bottom-left { content: "Indian Industrial Machines Pvt. Ltd."; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 8.5pt; vertical-align: top; padding-left: 4mm; }
+    @bottom-center { content: "Page " counter(page) " of " counter(pages); font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 8.5pt; vertical-align: top; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 9pt; color: #000; }
+  .hdr { display: grid; grid-template-columns: 36% 28% 36%; border: 1px solid #000; margin-bottom: 2.5mm; padding: 1.5mm 2.5mm; }
+  .hdr .row { display: flex; padding: 0.6mm 0; }
+  .hdr .lbl { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 10.5pt; white-space: nowrap; }
+  .hdr .val { font-size: 9pt; padding-left: 1.5mm; align-self: center; }
+  .hdr .cell-label { width: 21mm; }
+  .hdr .cell-colon { width: 2mm; }
+  .hdr .pairs { justify-content: flex-start; align-items: baseline; gap: 1mm; white-space: nowrap; }
+  .hdr .pairs .lbl + .val + .lbl { margin-left: 2mm; }
+  .hdr .title { white-space: nowrap; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 16pt; font-weight: 700; text-align: center; align-self: end; }
+  .hdr .title.small { font-size: 14.5pt; }
+  .grid { width: 100%; border-collapse: collapse; border: 1px solid #000; }
+  .grid th { font-weight: 400; padding: 2.2mm 2mm; border-bottom: 1px solid #000; text-align: center; }
+  .grid td { padding: 0.9mm 2mm; vertical-align: top; }
+  .grid td.left, .grid th.left { text-align: left; }
+  .grid td.center { text-align: center; }
+  .grid td.right { text-align: right; }
+  .grid tfoot td { border-top: 1px solid #000; padding: 2.2mm 2mm; }
+  .grid .total-label { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 10.5pt; text-align: center; }
+  .grid thead { display: table-header-group; }
+  .grid tr { break-inside: avoid; }
+  .batch-block { margin-bottom: 3mm; }
+  .keep { break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="hdr"><div class="hdr-left"><div class="row"><span class="lbl cell-label">Plant name</span><span class="lbl cell-colon"></span><span class="val">{plant_name}</span></div><div class="row"><span class="lbl cell-label">Location</span><span class="lbl cell-colon"></span><span class="val">{location}</span></div></div><div class="title small">MACHINE RUNTIME</div><div class="hdr-right"><div class="row pairs"><span class="lbl">Print Date :</span><span class="val">{print_date}</span></div></div></div>
+  <section class="batch-block">
+  <table class="grid">
+    <thead><tr><th class="left" style=width:24%>{section}</th><th class="">RunDate</th><th class="">Start_Time</th><th class="">End_Time</th><th class="">Duration</th><th class="">Shift_No</th><th class="">TotalTime</th></tr></thead>
+    <tbody>
+      <tr><td class="left ">{row_machine}</td><td class="center ">{run_date}</td><td class="center ">{start_time}</td><td class="center ">{end_time}</td><td class="right ">{duration_sec}</td><td class="center ">{shift_no}</td><td class="center ">{total_time}</td></tr>
+    </tbody>
+    <tfoot><tr><td colspan="2"></td><td colspan="5" class="right" style="white-space:nowrap">Total Duration in Sec: {total_duration_sec} &nbsp;&nbsp; Total Duration: {total_duration_hms}</td></tr></tfoot>
+  </table>
+  </section>
+</body>
+</html>

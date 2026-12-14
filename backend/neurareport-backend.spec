@@ -213,6 +213,11 @@ migrations_dir = backend_dir / 'app' / 'services' / 'db' / 'migrations'
 if migrations_dir.exists():
     datas.append((str(migrations_dir), 'backend/app/services/db/migrations'))
 
+# Report templates shipped with the app (seeded on first start)
+bundled_templates_dir = backend_dir / 'app' / 'services' / 'templates' / 'bundled'
+if bundled_templates_dir.exists():
+    datas.append((str(bundled_templates_dir), 'backend/app/services/templates/bundled'))
+
 # Version info
 version_file = backend_dir / 'app' / 'version.json'
 if version_file.exists():

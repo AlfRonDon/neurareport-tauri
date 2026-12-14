@@ -1,0 +1,82 @@
+"""Create the Feed Plant report views inside a plant DB the first time the app reads it."""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from pathlib import Path
+
+from . import base_views, report_views
+
+logger = logging.getLogger("neura.dataframes.feedplant_views")
+
+MARKER_VIEW = "neuract__FEEDPLANT_VIEWS_V1"
+RAW_TABLES = (
+    "neuract__BATCH_START_STOP",
+    "neuract__NAMES",
+    "neuract__RECIPE_SETPOINTS",
+    "neuract__RECIPE_PROCESS_VARIABLES",
+    "neuract__ANALOG_2",
+)
+BASE_VIEWS = ("neuract__RUN_HRS_ALL", "neuract__BATCH_EVENTS", "neuract__BATCH_MATERIALS", "neuract__RUN_SESSIONS")
+REPORT_VIEWS = (
+    "neuract__FEED_BATCHES",
+    "neuract__FEED_BATCH_MATERIALS",
+    "neuract__FEED_BATCH_WIDE",
+    "neuract__AMPS_1MIN",
+    "neuract__RUN_SECTIONS",
+    "neuract__RUN_SESSION_ROWS",
+)
+
+
+def _object_names(con: sqlite3.Connection) -> set[str]:
+    return {str(r[0]) for r in con.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+
+
+def ensure_feedplant_views(db_path: str | Path) -> bool:
+    """Add the report views to a Feed Plant style DB once; True when they are present afterwards.
+
+    Only views are created and only when the raw Feed Plant tables exist. Base views already in the
+    DB (for example from the Lakshmi setup) are reused, never rebuilt. Any failure leaves the DB untouched.
+    """
+    path = Path(db_path)
+    if not path.is_file():
+        return False
+    try:
+        probe = sqlite3.connect(str(path), timeout=30)
+        try:
+            probe.execute("PRAGMA query_only = ON")
+            names = _object_names(probe)
+        finally:
+            probe.close()
+    except sqlite3.Error:
+        return False
+    if MARKER_VIEW in names:
+        return True
+    if not all(t in names for t in RAW_TABLES):
+        return False
+
+    con = sqlite3.connect(str(path), timeout=30, isolation_level=None)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        if not all(v in names for v in BASE_VIEWS):
+            base_views.create_run_hrs_all(con)
+            base_views.create_batch_events(con)
+            base_views.create_batch_materials(con)
+            base_views.create_raw_views(con)
+        report_views.create_report_views(con)
+        for view in BASE_VIEWS + REPORT_VIEWS:
+            con.execute(f'SELECT * FROM "{view}" LIMIT 0').fetchall()
+        con.execute(f"CREATE VIEW {MARKER_VIEW} AS SELECT 1 AS version")
+        con.execute("COMMIT")
+        logger.info("feedplant_views_created db=%s", path.name)
+        return True
+    except Exception as exc:
+        try:
+            con.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        logger.warning("feedplant_views_skipped db=%s reason=%s", path.name, exc)
+        return False
+    finally:
+        con.close()

@@ -1,0 +1,177 @@
+{
+  "tokens": {
+    "scalars": [
+      "print_date",
+      "date_from",
+      "date_to",
+      "recipe_code"
+    ],
+    "row_tokens": [
+      "row_sl_no",
+      "row_material_name",
+      "row_set_wt",
+      "row_ach_wt",
+      "row_error_kg",
+      "row_error_pct"
+    ],
+    "totals": [
+      "total_set_wt",
+      "total_ach_wt",
+      "total_error_kg",
+      "total_error_pct"
+    ]
+  },
+  "mapping": {
+    "print_date": "PARAM:print_date",
+    "date_from": "PARAM:from_date",
+    "date_to": "PARAM:to_date",
+    "recipe_code": "PARAM:recipe_code",
+    "plant_name": "PARAM:plant_name",
+    "location": "PARAM:location",
+    "row_sl_no": "INDEX",
+    "row_material_name": "neuract__FEED_BATCH_MATERIALS.material_name",
+    "row_set_wt": "neuract__FEED_BATCH_MATERIALS.set_wt",
+    "row_ach_wt": "neuract__FEED_BATCH_MATERIALS.ach_wt",
+    "row_error_kg": "COMPUTED",
+    "row_error_pct": "COMPUTED",
+    "total_set_wt": "COMPUTED",
+    "total_ach_wt": "COMPUTED",
+    "total_error_kg": "COMPUTED",
+    "total_error_pct": "COMPUTED"
+  },
+  "join": {
+    "parent_table": "neuract__FEED_BATCH_MATERIALS",
+    "parent_key": "end_ts",
+    "child_table": "neuract__FEED_BATCH_MATERIALS",
+    "child_key": "end_ts"
+  },
+  "date_columns": {
+    "neuract__FEED_BATCH_MATERIALS": "timestamp_utc"
+  },
+  "filters": {
+    "optional": {
+      "recipe_code": "neuract__FEED_BATCH_MATERIALS.recipe_name",
+      "date_from": "neuract__FEED_BATCH_MATERIALS.timestamp_utc",
+      "date_to": "neuract__FEED_BATCH_MATERIALS.timestamp_utc"
+    }
+  },
+  "reshape_rules": [],
+  "group_aggregate": {
+    "strategy": "group_by",
+    "group_columns": [
+      "material_name"
+    ],
+    "aggregations": {
+      "set_wt": "sum",
+      "ach_wt": "sum",
+      "slot_order": "min"
+    }
+  },
+  "row_computed": {
+    "row_error_kg": {
+      "op": "subtract",
+      "left": "ach_wt",
+      "right": "set_wt"
+    },
+    "row_error_pct": {
+      "op": "multiply",
+      "left": {
+        "op": "divide",
+        "numerator": {
+          "op": "subtract",
+          "left": "ach_wt",
+          "right": "set_wt"
+        },
+        "denominator": "set_wt"
+      },
+      "right": 100
+    }
+  },
+  "totals_math": {
+    "total_set_wt": {
+      "op": "sum",
+      "column": "row_set_wt"
+    },
+    "total_ach_wt": {
+      "op": "sum",
+      "column": "row_ach_wt"
+    },
+    "total_error_kg": {
+      "op": "subtract",
+      "left": {
+        "op": "sum",
+        "column": "row_ach_wt"
+      },
+      "right": {
+        "op": "sum",
+        "column": "row_set_wt"
+      }
+    },
+    "total_error_pct": {
+      "op": "multiply",
+      "left": {
+        "op": "divide",
+        "numerator": {
+          "op": "subtract",
+          "left": {
+            "op": "sum",
+            "column": "row_ach_wt"
+          },
+          "right": {
+            "op": "sum",
+            "column": "row_set_wt"
+          }
+        },
+        "denominator": {
+          "op": "sum",
+          "column": "row_set_wt"
+        }
+      },
+      "right": 100
+    }
+  },
+  "formatters": {
+    "print_date": "date(DD/MM/YYYY)",
+    "date_from": "date(DD/MM/YYYY)",
+    "date_to": "date(DD/MM/YYYY)",
+    "row_set_wt": "grouped(2)",
+    "row_ach_wt": "grouped(2)",
+    "row_error_kg": "grouped(2)",
+    "total_set_wt": "grouped(2)",
+    "total_ach_wt": "grouped(2)",
+    "total_error_kg": "grouped(2)",
+    "row_error_pct": "grouped(4)",
+    "total_error_pct": "grouped(4)"
+  },
+  "order_by": {
+    "rows": [
+      "slot_order ASC"
+    ]
+  },
+  "header_tokens": [
+    "print_date",
+    "date_from",
+    "date_to",
+    "recipe_code"
+  ],
+  "row_tokens": [
+    "row_sl_no",
+    "row_material_name",
+    "row_set_wt",
+    "row_ach_wt",
+    "row_error_kg",
+    "row_error_pct"
+  ],
+  "totals": {
+    "total_set_wt": "COMPUTED",
+    "total_ach_wt": "COMPUTED",
+    "total_error_kg": "COMPUTED",
+    "total_error_pct": "COMPUTED"
+  },
+  "row_order": [],
+  "literals": {
+    "plant_name": "KUBER PREMIUM FEEDS",
+    "location": "JAKKAMCHARLA"
+  },
+  "format_header_tokens": true
+}

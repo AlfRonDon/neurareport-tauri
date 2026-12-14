@@ -11,6 +11,8 @@ from typing import Any, Mapping, Sequence
 import duckdb
 import pandas as pd
 
+from .feedplant_views import ensure_feedplant_views
+
 logger = logging.getLogger("neura.dataframes.sqlite")
 
 # Row limit per table.  0 = unlimited (default).
@@ -24,6 +26,7 @@ class SQLiteDataFrameLoader:
 
     def __init__(self, db_path: Path, row_limit: int = DEFAULT_ROW_LIMIT):
         self.db_path = Path(db_path)
+        ensure_feedplant_views(self.db_path)
         self.row_limit = row_limit
         self._table_names: list[str] | None = None
         self._frames: dict[str, pd.DataFrame] = {}
