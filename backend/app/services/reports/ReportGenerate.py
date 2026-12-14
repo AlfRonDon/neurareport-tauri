@@ -2124,7 +2124,10 @@ def fill_and_print(
 
     html_multi = shell_prefix + "\n".join(rendered_blocks) + shell_suffix
 
+    format_header_tokens = bool(OBJ.get("format_header_tokens"))
     for tok, val in post_literal_specials.items():
+        if format_header_tokens and val is not None and contract_adapter.get_formatter_spec(tok) is not None:
+            val = contract_adapter.format_value(tok, val)
         html_multi = sub_token(html_multi, tok, val if val is not None else "")
 
     if page_number_tokens or page_count_tokens or page_label_tokens:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re as _re
 from pathlib import Path
 from typing import Optional
 
@@ -335,6 +336,21 @@ def _export_xlsx_with_spans_xlsxwriter(html_text: str, output_path: Path) -> Opt
     return output_path
 
 
+_NUMERIC_CELL = _re.compile(r"^-?(?:\d{1,3}(?:,\d{3})+|(?:0|[1-9]\d*))(?:\.(\d+))?$")
+
+
+def _numeric_cell(value) -> Optional[tuple[float, str]]:
+    """(number, Excel number format) for a plain numeric string such as "0.0" or "1,840.00", else None."""
+    text = str(value).strip() if value is not None else ""
+    match = _NUMERIC_CELL.match(text)
+    if not match or len(text) > 15:
+        return None
+    decimals = len(match.group(1) or "")
+    grouped = "," in text
+    pattern = ("#,##0" if grouped else "0") + ("." + "0" * decimals if decimals else "")
+    return float(text.replace(",", "")), pattern
+
+
 def _html_file_to_xlsx_xlsxwriter(html_path: Path, output_path: Path) -> Optional[Path]:
     """Export HTML to XLSX using xlsxwriter (streaming writer, constant memory)."""
     html_text = html_path.read_text(encoding="utf-8", errors="ignore")
@@ -424,6 +440,7 @@ def _html_file_to_xlsx_xlsxwriter(html_path: Path, output_path: Path) -> Optiona
 
     # Track max column widths for auto-sizing
     col_widths: dict[int, int] = {}
+    number_formats: dict[str, object] = {}
 
     for r_idx, row in enumerate(rows, start=1):
         if not row:
@@ -455,7 +472,16 @@ def _html_file_to_xlsx_xlsxwriter(html_path: Path, output_path: Path) -> Optiona
             ws.merge_range(r_idx - 1, 0, r_idx - 1, data_max_cols - 1, val, row_fmt)
         else:
             for c_idx, value in enumerate(row):
-                ws.write(r_idx - 1, c_idx, value, row_fmt)
+                number = _numeric_cell(value) if is_data_row else None
+                if number is None:
+                    ws.write(r_idx - 1, c_idx, value, row_fmt)
+                    continue
+                if number[1] not in number_formats:
+                    number_formats[number[1]] = wb.add_format({
+                        "border": 1, "border_color": "#C0C0C0", "valign": "top", "align": "right",
+                        "num_format": number[1],
+                    })
+                ws.write_number(r_idx - 1, c_idx, number[0], number_formats[number[1]])
         # Track width
         for c_idx, value in enumerate(row):
             text_len = len(str(value)) if value else 0

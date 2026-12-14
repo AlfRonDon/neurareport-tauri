@@ -127,6 +127,18 @@ def format_fixed_decimals(value: Any, decimals: int, max_decimals: int = 3) -> s
     return formatted
 
 
+def format_grouped_decimals(value: Any, decimals: int, max_decimals: int = 6) -> str:
+    """Fixed decimals with thousands separators, e.g. 21834 -> "21,834.00"."""
+    text = format_fixed_decimals(value, decimals, max_decimals=max_decimals)
+    try:
+        Decimal(text)
+    except (InvalidOperation, ValueError):
+        return text
+    whole, dot, frac = text.partition(".")
+    sign = "-" if whole.startswith("-") else ""
+    return f"{sign}{int(whole.lstrip('-')):,}{dot}{frac}"
+
+
 @dataclass(frozen=True)
 class FormatterSpec:
     kind: str
@@ -179,6 +191,7 @@ class ContractAdapter:
         self._group_aggregate = self._raw.get("group_aggregate") or {}
         self._post_aggregate = self._raw.get("post_aggregate") or {}
         self._reshape_rules = self._raw.get("reshape_rules") or []
+        self._block_group_by = [str(c) for c in _ensure_sequence(self._raw.get("block_group_by")) if str(c).strip()]
         self._row_computed = _ensure_mapping_mixed(self._raw.get("row_computed"))
         self._totals_math = _ensure_mapping_mixed(self._raw.get("totals_math"))
         self._formatters_raw = _ensure_mapping(self._raw.get("formatters"))
@@ -316,6 +329,15 @@ class ContractAdapter:
                     decimals = 0
             return format_fixed_decimals(value, decimals, max_decimals=3)
 
+        if kind == "grouped":
+            decimals = 0
+            if spec.arg:
+                try:
+                    decimals = int(spec.arg.strip())
+                except ValueError:
+                    decimals = 0
+            return format_grouped_decimals(value, decimals)
+
         if kind == "percent":
             decimals = 0
             if spec.arg:
@@ -358,6 +380,10 @@ class ContractAdapter:
             "%Y-%m-%d %H:%M:%S",
             "%Y-%m-%dT%H:%M:%S",
             "%d/%m/%Y",
+            "%d/%m/%Y %H:%M",
+            "%d/%m/%Y %H:%M:%S",
+            "%Y-%m-%d %H:%M",
+            "%Y-%m-%dT%H:%M",
             "%m/%d/%Y",
             "%d-%m-%Y %H:%M:%S",
             "%d-%m-%Y",
@@ -1175,6 +1201,9 @@ class ContractAdapter:
         if self._post_aggregate:
             df = self._apply_group_aggregate_df(df, self._post_aggregate)
 
+        if df.empty:
+            return df
+
         # Build result with mapped columns.
         # Add computed columns back to df so subsequent computations can reference them.
         result_cols: Dict[str, Any] = {}
@@ -1273,6 +1302,15 @@ class ContractAdapter:
                     if col not in result_df.columns and col not in melt_alias_set:
                         result_df[f"__cf_{col}"] = df[col].values
 
+        # block_group_by: one repeated block per distinct value of these source
+        # columns (e.g. one table per machine section). The columns travel as
+        # __cf_* batch-level data; the block index is set after ordering below.
+        block_cols = [c for c in self._block_group_by if c in df.columns]
+        if block_cols and "__batch_idx__" not in df.columns and not df.empty:
+            for col in df.columns:
+                if f"__cf_{col}" not in result_df.columns and col not in result_df.columns:
+                    result_df[f"__cf_{col}"] = df[col].values
+
         # Apply ordering
         order_cols = self._row_order or self._order_by_rows
         if order_cols:
@@ -1281,11 +1319,18 @@ class ContractAdapter:
             for clause in order_cols:
                 parts = clause.strip().split()
                 col_name = parts[0] if parts else ""
+                if col_name not in result_df.columns and f"__cf_{col_name}" in result_df.columns:
+                    col_name = f"__cf_{col_name}"
                 if col_name in result_df.columns:
                     sort_by.append(col_name)
                     ascending.append(not (len(parts) > 1 and parts[1].upper() == "DESC"))
             if sort_by:
                 result_df = result_df.sort_values(sort_by, ascending=ascending, ignore_index=True)
+
+        if block_cols and "__batch_idx__" not in df.columns and not result_df.empty:
+            key_cols = [c if c in result_df.columns else f"__cf_{c}" for c in block_cols]
+            keys = list(zip(*(result_df[c].tolist() for c in key_cols)))
+            result_df["__batch_idx__"] = pd.factorize(pd.Series(keys, dtype=object))[0]
 
         # Optional, per template: show a label instead of special readings.
         # Keys are an exact value ("6553.5") or a limit (">=1000", "<=-50");
