@@ -174,3 +174,17 @@ def test_db_with_older_report_views_gets_the_new_columns(tmp_path):
     cols = {r[1] for r in con.execute("PRAGMA table_info(neuract__FEED_BATCH_WIDE)")}
     con.close()
     assert {"recipe_no", "main1_start", "bin1_dur", "hand4_m5_dur", "dosing_dur_total"} <= cols
+
+
+def test_background_build_returns_at_once_and_reads_wait_for_it(tmp_path):
+    from backend.app.repositories.dataframes.sqlite_loader import SQLiteDataFrameLoader
+
+    db = tmp_path / "log.db"
+    shutil.copy(SAMPLE_DB, db)
+    assert fv.ensure_feedplant_views(db, background=True) is True
+    fv.wait_cache_ready(db, "neuract__FEED_BATCHES")
+    con = sqlite3.connect(db)
+    stored = con.execute(f"SELECT COUNT(*) FROM {base_views.EVENTS_TABLE}").fetchone()[0]
+    con.close()
+    assert stored > 0
+    assert len(SQLiteDataFrameLoader(db).frame("neuract__FEED_BATCHES")) == stored

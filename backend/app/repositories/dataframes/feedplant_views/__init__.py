@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 from pathlib import Path
 
 from . import base_views, report_views
@@ -57,6 +58,34 @@ def _refresh(path: Path) -> None:
         base_views.note_run_sessions_failure(path)
 
 
+_BUILDS: dict[str, threading.Thread] = {}
+_BUILDS_LOCK = threading.Lock()
+
+
+def _start_background_refresh(path: Path) -> None:
+    key = str(path.resolve())
+    with _BUILDS_LOCK:
+        running = _BUILDS.get(key)
+        if running is not None and running.is_alive():
+            return
+        worker = threading.Thread(target=_refresh, args=(path,), name="feedplant-cache", daemon=True)
+        _BUILDS[key] = worker
+        worker.start()
+
+
+CACHE_DEPENDENT = ("BATCH_EVENTS", "BATCH_MATERIALS", "BATCH_REPORT_WIDE", "FEED_BATCH", "RUN_SESSION", "RUN_SECTIONS", "FP_")
+
+
+def wait_cache_ready(db_path: str | Path, table: str | None = None) -> None:
+    """Block until a background cache build for this DB has finished, when the table reads from the cache."""
+    if table is not None and not any(name in table for name in CACHE_DEPENDENT):
+        return
+    with _BUILDS_LOCK:
+        worker = _BUILDS.get(str(Path(db_path).resolve()))
+    if worker is not None and worker.is_alive():
+        worker.join()
+
+
 def _upgrade_report_views(path: Path) -> None:
     con = sqlite3.connect(str(path), timeout=30, isolation_level=None)
     try:
@@ -77,7 +106,7 @@ def _upgrade_report_views(path: Path) -> None:
         con.close()
 
 
-def ensure_feedplant_views(db_path: str | Path) -> bool:
+def ensure_feedplant_views(db_path: str | Path, background: bool = False) -> bool:
     """Add the report views to a Feed Plant style DB once; True when they are present afterwards.
 
     Only views are created and only when the raw Feed Plant tables exist. Base views already in the
@@ -100,7 +129,7 @@ def ensure_feedplant_views(db_path: str | Path) -> bool:
     if MARKER_VIEW in names:
         if REPORTS_MARKER_VIEW not in names:
             _upgrade_report_views(path)
-        _refresh(path)
+        _start_background_refresh(path) if background else _refresh(path)
         return True
 
     con = sqlite3.connect(str(path), timeout=30, isolation_level=None)
@@ -121,7 +150,7 @@ def ensure_feedplant_views(db_path: str | Path) -> bool:
         con.execute(f"CREATE VIEW {REPORTS_MARKER_VIEW} AS SELECT 3 AS version")
         con.execute("COMMIT")
         logger.info("feedplant_views_created db=%s", path.name)
-        _refresh(path)
+        _start_background_refresh(path) if background else _refresh(path)
         return True
     except Exception as exc:
         try:

@@ -94,7 +94,7 @@ export const toApiUrl = (url) => {
 
 export const api = axios.create({
   baseURL: API_V1_BASE,
-  timeout: 300_000, // 5 min — matches backend request_timeout_seconds
+  timeout: 1_800_000, // 30 min, same as the backend request timeout
 })
 
 const IDEMPOTENCY_HEADER = 'Idempotency-Key'

@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 import duckdb
 import pandas as pd
 
-from .feedplant_views import ensure_feedplant_views
+from .feedplant_views import ensure_feedplant_views, wait_cache_ready
 
 logger = logging.getLogger("neura.dataframes.sqlite")
 
@@ -26,7 +26,7 @@ class SQLiteDataFrameLoader:
 
     def __init__(self, db_path: Path, row_limit: int = DEFAULT_ROW_LIMIT):
         self.db_path = Path(db_path)
-        ensure_feedplant_views(self.db_path)
+        ensure_feedplant_views(self.db_path, background=True)
         self.row_limit = row_limit
         self._table_names: list[str] | None = None
         self._frames: dict[str, pd.DataFrame] = {}
@@ -82,6 +82,7 @@ class SQLiteDataFrameLoader:
             return dict(self._frames)
 
     def _read_table(self, table_name: str) -> pd.DataFrame:
+        wait_cache_ready(self.db_path, table_name)
         quoted = table_name.replace('"', '""')
         limit_clause = f" LIMIT {int(self.row_limit)}" if self.row_limit else ""
         try:
@@ -133,6 +134,7 @@ class SQLiteDataFrameLoader:
         return "T"
 
     def row_before(self, table_name: str, date_column: str, start_date: str) -> pd.DataFrame:
+        wait_cache_ready(self.db_path, table_name)
         """Return the last row logged before ``start_date`` (empty if none).
 
         Counter-based batches need it: without the reading just before the
@@ -170,6 +172,7 @@ class SQLiteDataFrameLoader:
         This bypasses the row_limit truncation by filtering in SQL before loading.
         Returns a fresh (uncached) DataFrame.
         """
+        wait_cache_ready(self.db_path, table_name)
         clean = self._assert_table(table_name)
         quoted_table = clean.replace('"', '""')
         quoted_col = date_column.replace('"', '""')
