@@ -12,6 +12,7 @@ logger = logging.getLogger("neura.dataframes.feedplant_views")
 
 MARKER_VIEW = "neuract__FEEDPLANT_VIEWS_V2"
 OLD_MARKER_VIEW = "neuract__FEEDPLANT_VIEWS_V1"
+REPORTS_MARKER_VIEW = "neuract__FEEDPLANT_REPORTS_V3"
 RAW_TABLES = (
     "neuract__BATCH_START_STOP",
     "neuract__NAMES",
@@ -31,7 +32,8 @@ REPORT_VIEWS = (
 HELPER_VIEWS = frozenset(
     BASE_VIEWS
     + REPORT_VIEWS
-    + ("neuract__BATCH_REPORT_WIDE", MARKER_VIEW, OLD_MARKER_VIEW, base_views.EVENTS_TABLE, base_views.MATERIALS_TABLE,
+    + ("neuract__BATCH_REPORT_WIDE", MARKER_VIEW, OLD_MARKER_VIEW, REPORTS_MARKER_VIEW,
+      base_views.EVENTS_TABLE, base_views.MATERIALS_TABLE,
       base_views.RUN_SESSIONS_TABLE, base_views.CACHE_META_TABLE)
 )
 
@@ -55,6 +57,26 @@ def _refresh(path: Path) -> None:
         base_views.note_run_sessions_failure(path)
 
 
+def _upgrade_report_views(path: Path) -> None:
+    con = sqlite3.connect(str(path), timeout=30, isolation_level=None)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        report_views.create_report_views(con)
+        for view in REPORT_VIEWS:
+            con.execute(f'SELECT * FROM "{view}" LIMIT 0').fetchall()
+        con.execute(f"DROP VIEW IF EXISTS {REPORTS_MARKER_VIEW}")
+        con.execute(f"CREATE VIEW {REPORTS_MARKER_VIEW} AS SELECT 3 AS version")
+        con.execute("COMMIT")
+    except Exception as exc:
+        try:
+            con.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        logger.warning("feedplant_report_views_upgrade_skipped db=%s reason=%s", path.name, exc)
+    finally:
+        con.close()
+
+
 def ensure_feedplant_views(db_path: str | Path) -> bool:
     """Add the report views to a Feed Plant style DB once; True when they are present afterwards.
 
@@ -76,6 +98,8 @@ def ensure_feedplant_views(db_path: str | Path) -> bool:
     if not all(t in names for t in RAW_TABLES):
         return False
     if MARKER_VIEW in names:
+        if REPORTS_MARKER_VIEW not in names:
+            _upgrade_report_views(path)
         _refresh(path)
         return True
 
@@ -93,6 +117,8 @@ def ensure_feedplant_views(db_path: str | Path) -> bool:
             con.execute(f'SELECT * FROM "{view}" LIMIT 0').fetchall()
         con.execute(f"DROP VIEW IF EXISTS {OLD_MARKER_VIEW}")
         con.execute(f"CREATE VIEW {MARKER_VIEW} AS SELECT 2 AS version")
+        con.execute(f"DROP VIEW IF EXISTS {REPORTS_MARKER_VIEW}")
+        con.execute(f"CREATE VIEW {REPORTS_MARKER_VIEW} AS SELECT 3 AS version")
         con.execute("COMMIT")
         logger.info("feedplant_views_created db=%s", path.name)
         _refresh(path)

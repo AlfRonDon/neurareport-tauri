@@ -26,9 +26,14 @@ SHIFT_SQL = (
 DATE_SQL = "substr({ts},9,2)||'/'||substr({ts},6,2)||'/'||substr({ts},1,4)"
 
 
+# Customer-format fields the plant DB has no source for. Replace a NULL here with a real column when the logger starts recording it.
+UNLOGGED_BATCH_COLUMNS = ("recipe_no", "main1_start", "main1_dur", "main2_start", "main2_dur", "dosing_dur_total")
+
+
 def create_feed_batches(con):
     # One row per completed batch with report-ready date/time/shift text; keyed and filtered by batch start.
     con.execute("DROP VIEW IF EXISTS neuract__FEED_BATCHES")
+    unlogged = ",\n  ".join(f"NULL AS {c}" for c in UNLOGGED_BATCH_COLUMNS)
     con.execute(f"""
 CREATE VIEW neuract__FEED_BATCHES AS
 SELECT
@@ -41,7 +46,8 @@ SELECT
   duration_sec,
   {SHIFT_SQL.format(ts='start_ts')} AS shift_no,
   end_ts,
-  start_ts AS timestamp_utc
+  start_ts AS timestamp_utc,
+  {unlogged}
 FROM neuract__BATCH_EVENTS""")
 
 
@@ -80,13 +86,17 @@ def create_feed_batch_wide(con):
         for slot, prefix, _ in slot_keys()
         for src, alias in (("material_name", "name"), ("set_wt", "set"), ("ach_wt", "ach"))
     )
+    durations = ",\n  ".join(f"NULL AS {prefix}_dur" for _, prefix, _ in slot_keys())
+    unlogged = ", ".join(f"b.{c}" for c in UNLOGGED_BATCH_COLUMNS)
     con.execute("DROP VIEW IF EXISTS neuract__FEED_BATCH_WIDE")
     con.execute(f"""
 CREATE VIEW neuract__FEED_BATCH_WIDE AS
 SELECT
   b.batch_no, b.total_count, b.recipe_name, b.batch_date, b.start_time, b.stop_time,
   b.duration_sec, b.shift_no, b.end_ts, b.timestamp_utc,
-  {triplets}
+  {unlogged},
+  {triplets},
+  {durations}
 FROM neuract__FEED_BATCHES b
 LEFT JOIN neuract__BATCH_MATERIALS m ON m.end_ts = b.end_ts
 GROUP BY b.end_ts""")

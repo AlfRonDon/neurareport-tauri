@@ -33,6 +33,9 @@
   .keep { break-inside: avoid; }
   .meta { display: grid; grid-template-columns: 58% 42%; border: 1px solid #000; border-bottom: none; padding: 1.5mm 2.5mm; font-size: 9pt; }
   .meta .row { display: grid; grid-template-columns: 30mm 4mm 1fr; padding: 0.8mm 0; }
+  .scale { width: 100%; border-collapse: collapse; font-size: 8pt; margin-top: 1mm; }
+  .scale th { font-weight: 400; text-align: left; text-decoration: underline; padding: 0.4mm 1mm; }
+  .scale td { padding: 0.4mm 1mm; }
   .meta .meta-right .row { grid-template-columns: 34mm 4mm 1fr; }
 </style>
 </head>
@@ -46,21 +49,22 @@
         <div class="row"><span class="k">Shift No</span><span>:</span><span>{shift_no}</span></div>
         <div class="row"><span class="k">Recipe Name</span><span>:</span><span>{recipe_name}</span></div>
         <div class="row"><span class="k">Recipe Code</span><span>:</span><span>{recipe_name}</span></div>
-        <div class="row"><span class="k">Recipe No</span><span>:</span><span>-</span></div>
+        <div class="row"><span class="k">Recipe No</span><span>:</span><span>{recipe_no}</span></div>
       </div>
       <div class="meta-right">
         <div class="row"><span class="k">Batch Start</span><span>:</span><span>{start_time}</span></div>
         <div class="row"><span class="k">Batch Stop</span><span>:</span><span>{stop_time}</span></div>
         <div class="row"><span class="k">Duration (sec)</span><span>:</span><span>{duration_sec}</span></div>
         <div class="row"><span class="k">Total Batch Count</span><span>:</span><span>{total_count}</span></div>
+        <table class="scale"><thead><tr><th>Scale</th><th>Start time</th><th>Dur(sec)</th><th>Scale</th><th>Start time</th><th>Dur(sec)</th></tr></thead><tbody><tr><td>Main1</td><td>{main1_start}</td><td>{main1_dur}</td><td></td><td></td><td></td></tr><tr><td>Main2</td><td>{main2_start}</td><td>{main2_dur}</td><td></td><td></td><td></td></tr></tbody></table>
       </div>
     </div>
   <table class="grid">
-    <thead><tr><th class="" style=width:12%>Bin No</th><th class="left" style=width:34%>Material Name</th><th class="">Set wt(Kg)</th><th class="">Ach wt(Kg)</th><th class="">Error(Kg)</th><th class="">Error %</th></tr></thead>
+    <thead><tr><th class="" style=width:12%>Bin No</th><th class="left" style=width:34%>Material Name</th><th class="">Set wt(Kg)</th><th class="">Ach wt(Kg)</th><th class="">Error(Kg)</th><th class="">Error %</th><th class="">Dosing Dur (sec)</th></tr></thead>
     <tbody>
-      <tr><td class="center ">{row_bin_no}</td><td class="left ">{row_material_name}</td><td class="right ">{row_set_wt}</td><td class="right ">{row_ach_wt}</td><td class="right ">{row_error_kg}</td><td class="right ">{row_error_pct}</td></tr>
+      <tr><td class="center ">{row_bin_no}</td><td class="left ">{row_material_name}</td><td class="right ">{row_set_wt}</td><td class="right ">{row_ach_wt}</td><td class="right ">{row_error_kg}</td><td class="right ">{row_error_pct}</td><td class="right ">{row_dosing_dur}</td></tr>
     </tbody>
-    <tfoot><tr><td class="total-label" colspan="2">Total :</td><td class="right">{batch_total_set_wt}</td><td class="right">{batch_total_ach_wt}</td><td class="right">{batch_total_error_kg}</td><td class="right">{batch_total_error_pct}</td></tr></tfoot>
+    <tfoot><tr><td class="total-label" colspan="2">Total :</td><td class="right">{batch_total_set_wt}</td><td class="right">{batch_total_ach_wt}</td><td class="right">{batch_total_error_kg}</td><td class="right">{batch_total_error_pct}</td><td class="right">{dosing_dur_total}</td></tr></tfoot>
   </table>
   </section>
 </body>

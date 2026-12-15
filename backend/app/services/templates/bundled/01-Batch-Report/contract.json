@@ -13,7 +13,8 @@
       "row_set_wt",
       "row_ach_wt",
       "row_error_kg",
-      "row_error_pct"
+      "row_error_pct",
+      "row_dosing_dur"
     ],
     "totals": [
       "batch_total_set_wt",
@@ -39,7 +40,8 @@
     "batch_total_error_kg": "COMPUTED",
     "batch_total_error_pct": "COMPUTED",
     "recipe_code": "PARAM:recipe_code",
-    "shift_filter": "PARAM:shift_filter"
+    "shift_filter": "PARAM:shift_filter",
+    "row_dosing_dur": "MELT"
   },
   "join": {
     "parent_table": "neuract__FEED_BATCH_WIDE",
@@ -170,6 +172,33 @@
             "neuract__FEED_BATCH_WIDE.hand4_m4_ach",
             "neuract__FEED_BATCH_WIDE.hand4_m5_ach"
           ]
+        },
+        {
+          "as": "row_dosing_dur",
+          "from": [
+            "neuract__FEED_BATCH_WIDE.bin1_dur",
+            "neuract__FEED_BATCH_WIDE.bin2_dur",
+            "neuract__FEED_BATCH_WIDE.bin3_dur",
+            "neuract__FEED_BATCH_WIDE.bin4_dur",
+            "neuract__FEED_BATCH_WIDE.bin5_dur",
+            "neuract__FEED_BATCH_WIDE.bin6_dur",
+            "neuract__FEED_BATCH_WIDE.bin7_dur",
+            "neuract__FEED_BATCH_WIDE.bin8_dur",
+            "neuract__FEED_BATCH_WIDE.bin9_dur",
+            "neuract__FEED_BATCH_WIDE.bin10_dur",
+            "neuract__FEED_BATCH_WIDE.bin11_dur",
+            "neuract__FEED_BATCH_WIDE.bin12_dur",
+            "neuract__FEED_BATCH_WIDE.hand3_m1_dur",
+            "neuract__FEED_BATCH_WIDE.hand3_m2_dur",
+            "neuract__FEED_BATCH_WIDE.hand3_m3_dur",
+            "neuract__FEED_BATCH_WIDE.hand3_m4_dur",
+            "neuract__FEED_BATCH_WIDE.hand3_m5_dur",
+            "neuract__FEED_BATCH_WIDE.hand4_m1_dur",
+            "neuract__FEED_BATCH_WIDE.hand4_m2_dur",
+            "neuract__FEED_BATCH_WIDE.hand4_m3_dur",
+            "neuract__FEED_BATCH_WIDE.hand4_m4_dur",
+            "neuract__FEED_BATCH_WIDE.hand4_m5_dur"
+          ]
         }
       ]
     }
@@ -255,7 +284,8 @@
     "batch_total_error_kg": "grouped(2)",
     "row_error_pct": "grouped(2)",
     "batch_total_error_pct": "grouped(2)",
-    "duration_sec": "grouped(0)"
+    "duration_sec": "grouped(0)",
+    "row_dosing_dur": "grouped(0)"
   },
   "header_tokens": [
     "print_date",
@@ -270,7 +300,8 @@
     "row_set_wt",
     "row_ach_wt",
     "row_error_kg",
-    "row_error_pct"
+    "row_error_pct",
+    "row_dosing_dur"
   ],
   "row_order": [],
   "literals": {

@@ -155,3 +155,22 @@ def test_run_sessions_refresh_matches_a_full_rebuild(tmp_path):
     again = con.execute(f"SELECT {base_views.RUN_SESSION_COLUMNS}, end_ts FROM {base_views.RUN_SESSIONS_TABLE} ORDER BY 1,2,3,4").fetchall()
     con.close()
     assert again == full
+
+
+def test_db_with_older_report_views_gets_the_new_columns(tmp_path):
+    db = tmp_path / "log.db"
+    shutil.copy(SAMPLE_DB, db)
+    assert fv.ensure_feedplant_views(db) is True
+    con = sqlite3.connect(db)
+    con.execute(f"DROP VIEW {fv.REPORTS_MARKER_VIEW}")
+    con.execute("DROP VIEW neuract__FEED_BATCH_WIDE")
+    con.execute("DROP VIEW neuract__FEED_BATCHES")
+    con.execute("CREATE VIEW neuract__FEED_BATCHES AS SELECT 1 AS batch_no")
+    con.execute("CREATE VIEW neuract__FEED_BATCH_WIDE AS SELECT 1 AS batch_no")
+    con.commit()
+    con.close()
+    assert fv.ensure_feedplant_views(db) is True
+    con = sqlite3.connect(db)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(neuract__FEED_BATCH_WIDE)")}
+    con.close()
+    assert {"recipe_no", "main1_start", "bin1_dur", "hand4_m5_dur", "dosing_dur_total"} <= cols
