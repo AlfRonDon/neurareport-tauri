@@ -11,6 +11,7 @@ from fastapi import HTTPException
 import logging
 
 from backend.app.repositories.connections.db_connection import resolve_db_path, verify_sqlite
+from backend.app.repositories.dataframes.feedplant_views import HELPER_VIEWS
 from backend.app.repositories.dataframes.sqlite_loader import get_loader
 from backend.app.repositories.dataframes.postgres_loader import get_postgres_loader, verify_postgres
 from backend.app.repositories.dataframes import sqlite_shim
@@ -151,7 +152,7 @@ def get_connection_schema(
         if include_foreign_keys:
             table_record["foreign_keys"] = loader.foreign_keys(table_name)
         if include_row_counts:
-            table_record["row_count"] = _count_rows_from_loader(loader, table_name)
+            table_record["row_count"] = 0 if table_name in HELPER_VIEWS else _count_rows_from_loader(loader, table_name)
         if sample_rows and sample_rows > 0:
             table_record["sample_rows"] = _sample_rows_from_loader(loader, table_name, min(sample_rows, 25))
         tables.append(table_record)

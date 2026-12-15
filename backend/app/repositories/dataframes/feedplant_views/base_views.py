@@ -77,8 +77,6 @@ def create_run_hrs_all(con):
     sql = "CREATE VIEW IF NOT EXISTS neuract__RUN_HRS_ALL AS\n" + "\nUNION ALL\n".join(selects)
     con.execute("DROP VIEW IF EXISTS neuract__RUN_HRS_ALL")
     con.execute(sql)
-    n = con.execute("SELECT COUNT(*) FROM neuract__RUN_HRS_ALL").fetchone()[0]
-    print(f"  neuract__RUN_HRS_ALL: {len(selects)} machines, {n} rows")
 
 
 def create_batch_events(con):
@@ -132,8 +130,6 @@ SELECT
   c.end_ts AS timestamp_utc
 FROM completions c
 """)
-    n = con.execute("SELECT COUNT(*) FROM neuract__BATCH_EVENTS").fetchone()[0]
-    print(f"  neuract__BATCH_EVENTS: {n} batches")
 
 
 def create_batch_materials(con):
@@ -172,8 +168,6 @@ SELECT *,
 FROM ({union})
 WHERE COALESCE(set_wt,0) <> 0 OR COALESCE(ach_wt,0) <> 0
 """)
-    n = con.execute("SELECT COUNT(*) FROM neuract__BATCH_MATERIALS").fetchone()[0]
-    print(f"  neuract__BATCH_MATERIALS: {n} rows")
 
 
 
@@ -352,8 +346,8 @@ def create_raw_views(con):
     for name, sql in RAW_VIEWS.items():
         con.execute(f"DROP VIEW IF EXISTS {name}")
         con.execute(sql)
-        n = con.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
-        print(f"  {name}: {n} rows")
+
+
 def main(paths):
     for p in paths:
         print(f"== {p}")

@@ -27,6 +27,7 @@ REPORT_VIEWS = (
     "neuract__RUN_SECTIONS",
     "neuract__RUN_SESSION_ROWS",
 )
+HELPER_VIEWS = frozenset(BASE_VIEWS + REPORT_VIEWS + ("neuract__BATCH_REPORT_WIDE", MARKER_VIEW))
 
 
 def _object_names(con: sqlite3.Connection) -> set[str]:
