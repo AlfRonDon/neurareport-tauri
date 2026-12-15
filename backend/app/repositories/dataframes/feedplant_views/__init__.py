@@ -10,7 +10,8 @@ from . import base_views, report_views
 
 logger = logging.getLogger("neura.dataframes.feedplant_views")
 
-MARKER_VIEW = "neuract__FEEDPLANT_VIEWS_V1"
+MARKER_VIEW = "neuract__FEEDPLANT_VIEWS_V2"
+OLD_MARKER_VIEW = "neuract__FEEDPLANT_VIEWS_V1"
 RAW_TABLES = (
     "neuract__BATCH_START_STOP",
     "neuract__NAMES",
@@ -27,11 +28,31 @@ REPORT_VIEWS = (
     "neuract__RUN_SECTIONS",
     "neuract__RUN_SESSION_ROWS",
 )
-HELPER_VIEWS = frozenset(BASE_VIEWS + REPORT_VIEWS + ("neuract__BATCH_REPORT_WIDE", MARKER_VIEW))
+HELPER_VIEWS = frozenset(
+    BASE_VIEWS
+    + REPORT_VIEWS
+    + ("neuract__BATCH_REPORT_WIDE", MARKER_VIEW, OLD_MARKER_VIEW, base_views.EVENTS_TABLE, base_views.MATERIALS_TABLE,
+      base_views.RUN_SESSIONS_TABLE, base_views.CACHE_META_TABLE)
+)
 
 
 def _object_names(con: sqlite3.Connection) -> set[str]:
     return {str(r[0]) for r in con.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+
+
+def _refresh(path: Path) -> None:
+    try:
+        added = base_views.refresh_batch_cache(path)
+        if added:
+            logger.info("feedplant_batches_stored db=%s new=%d", path.name, added)
+    except Exception as exc:
+        logger.warning("feedplant_batch_refresh_failed db=%s reason=%s", path.name, exc)
+    try:
+        if base_views.run_sessions_retry_due(path):
+            base_views.refresh_run_sessions(path)
+    except Exception as exc:
+        logger.warning("feedplant_run_sessions_refresh_failed db=%s reason=%s", path.name, exc)
+        base_views.note_run_sessions_failure(path)
 
 
 def ensure_feedplant_views(db_path: str | Path) -> bool:
@@ -52,25 +73,29 @@ def ensure_feedplant_views(db_path: str | Path) -> bool:
             probe.close()
     except sqlite3.Error:
         return False
-    if MARKER_VIEW in names:
-        return True
     if not all(t in names for t in RAW_TABLES):
         return False
+    if MARKER_VIEW in names:
+        _refresh(path)
+        return True
 
     con = sqlite3.connect(str(path), timeout=30, isolation_level=None)
     try:
         con.execute("BEGIN IMMEDIATE")
-        if not all(v in names for v in BASE_VIEWS):
+        if "neuract__RUN_HRS_ALL" not in names:
             base_views.create_run_hrs_all(con)
-            base_views.create_batch_events(con)
-            base_views.create_batch_materials(con)
-            base_views.create_raw_views(con)
+        base_views.create_batch_events(con)
+        base_views.create_batch_materials(con)
+        base_views.create_run_sessions(con)
+        base_views.create_raw_views(con)
         report_views.create_report_views(con)
         for view in BASE_VIEWS + REPORT_VIEWS:
             con.execute(f'SELECT * FROM "{view}" LIMIT 0').fetchall()
-        con.execute(f"CREATE VIEW {MARKER_VIEW} AS SELECT 1 AS version")
+        con.execute(f"DROP VIEW IF EXISTS {OLD_MARKER_VIEW}")
+        con.execute(f"CREATE VIEW {MARKER_VIEW} AS SELECT 2 AS version")
         con.execute("COMMIT")
         logger.info("feedplant_views_created db=%s", path.name)
+        _refresh(path)
         return True
     except Exception as exc:
         try:

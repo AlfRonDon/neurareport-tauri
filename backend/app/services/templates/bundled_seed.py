@@ -53,6 +53,7 @@ def seed_bundled_templates(
 
     src_root = Path(bundled_dir) if bundled_dir else BUNDLED_DIR
     if not src_root.is_dir():
+        logger.warning("bundled_templates_dir_missing path=%s", src_root)
         return []
 
     installed: list[str] = []
@@ -94,6 +95,7 @@ def seed_bundled_templates(
                 flags[SEED_FLAG_KEY] = bundle
                 st["_seed_flags"] = flags
             installed.append(tid)
+            logger.info("bundled_template_installed id=%s", tid)
         except Exception as exc:
             logger.warning("bundled_template_seed_failed folder=%s error=%s", src.name, exc)
     return installed

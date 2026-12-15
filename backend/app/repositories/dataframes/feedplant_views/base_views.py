@@ -21,6 +21,7 @@ Usage:
 
 import sqlite3
 import sys
+import time
 
 SECTIONS = {
     # section label -> (table, [machine codes])  (code X_YY -> cols MC_X_YY_HRS/MIN/SEC)
@@ -79,17 +80,42 @@ def create_run_hrs_all(con):
     con.execute(sql)
 
 
-def create_batch_events(con):
+EVENTS_TABLE = "neuract__FP_BATCH_EVENTS"
+MATERIALS_TABLE = "neuract__FP_BATCH_MATERIALS"
+
+EVENTS_COLUMNS = "batch_no, total_count, start_ts, end_ts, duration_sec, recipe_name, timestamp_utc"
+MATERIALS_COLUMNS = (
+    "batch_no, start_ts, end_ts, duration_sec, timestamp_utc, slot, material_name, set_wt, ach_wt, error_kg, error_pct"
+)
+
+
+def events_select(since):
     # A batch completes when BATCH_COUNT_PV increments. Window = previous
     # completion (or first record) -> completion timestamp. A BATCH_START=999 (or 9999)
-    # rising edge inside the window refines the start.
-    con.execute("DROP VIEW IF EXISTS neuract__BATCH_EVENTS")
-    con.execute("""
-CREATE VIEW neuract__BATCH_EVENTS AS
+    # rising edge inside the window refines the start. With `since` (the last stored
+    # completion time) only the newer records are scanned.
+    if since is None:
+        src = "neuract__BATCH_START_STOP"
+        first = "(SELECT MIN(timestamp_utc) FROM neuract__BATCH_START_STOP)"
+        prev = "c.prev_end_ts"
+        params = {}
+    else:
+        src = "(SELECT * FROM neuract__BATCH_START_STOP WHERE timestamp_utc >= :since)"
+        first = ":since"
+        prev = "COALESCE(c.prev_end_ts, :since)"
+        params = {"since": since}
+    start = f"""COALESCE(
+    (SELECT MAX(start_edge) FROM starts st
+      WHERE st.start_edge <= c.end_ts
+        AND ({prev} IS NULL OR st.start_edge > {prev})),
+    {prev},
+    {first})"""
+    sql = f"""
 WITH seq AS (
   SELECT timestamp_utc, BATCH_COUNT_PV, BATCH_COUNT_TOTAL, BATCH_START, BATCH_END,
-         LAG(BATCH_COUNT_PV) OVER (ORDER BY timestamp_utc) AS prev_pv
-  FROM neuract__BATCH_START_STOP
+         LAG(BATCH_COUNT_PV) OVER (ORDER BY timestamp_utc) AS prev_pv,
+         LAG(BATCH_START) OVER (ORDER BY timestamp_utc) AS prev_start
+  FROM {src}
 ),
 completions AS (
   SELECT timestamp_utc AS end_ts, BATCH_COUNT_PV AS batch_no, BATCH_COUNT_TOTAL AS total_count,
@@ -97,95 +123,149 @@ completions AS (
   FROM seq
   WHERE prev_pv IS NOT NULL AND BATCH_COUNT_PV <> prev_pv AND BATCH_COUNT_PV > 0
 ),
-starts AS (
-  SELECT s.timestamp_utc AS start_edge
-  FROM seq s
-  WHERE s.BATCH_START IN (999, 9999) AND EXISTS (
-    SELECT 1 FROM seq p WHERE p.timestamp_utc < s.timestamp_utc AND p.BATCH_START NOT IN (999, 9999)
-      AND p.timestamp_utc = (SELECT MAX(timestamp_utc) FROM seq q WHERE q.timestamp_utc < s.timestamp_utc)
-  )
+starts AS MATERIALIZED (
+  SELECT timestamp_utc AS start_edge
+  FROM seq
+  WHERE BATCH_START IN (999, 9999) AND prev_start NOT IN (999, 9999)
 )
 SELECT
   c.batch_no,
   c.total_count,
-  COALESCE(
-    (SELECT MAX(start_edge) FROM starts st
-      WHERE st.start_edge <= c.end_ts
-        AND (c.prev_end_ts IS NULL OR st.start_edge > c.prev_end_ts)),
-    c.prev_end_ts,
-    (SELECT MIN(timestamp_utc) FROM neuract__BATCH_START_STOP)
-  ) AS start_ts,
+  {start} AS start_ts,
   c.end_ts,
-  CAST(ROUND((julianday(c.end_ts) - julianday(
-    COALESCE(
-      (SELECT MAX(start_edge) FROM starts st
-        WHERE st.start_edge <= c.end_ts
-          AND (c.prev_end_ts IS NULL OR st.start_edge > c.prev_end_ts)),
-      c.prev_end_ts,
-      (SELECT MIN(timestamp_utc) FROM neuract__BATCH_START_STOP)
-    )
-  )) * 86400) AS INTEGER) AS duration_sec,
+  CAST(ROUND((julianday(c.end_ts) - julianday({start})) * 86400) AS INTEGER) AS duration_sec,
   (SELECT n.RECIPE_NAME FROM neuract__NAMES n
      WHERE n.timestamp_utc <= c.end_ts ORDER BY n.timestamp_utc DESC LIMIT 1) AS recipe_name,
   c.end_ts AS timestamp_utc
 FROM completions c
-""")
+"""
+    return sql, params
 
 
-def create_batch_materials(con):
+def _slot_selects():
     # One row per (completed batch, bin/hand slot) with the material name and
-    # SP/PV captured at (<=) the batch end. Zero-SP zero-PV slots are dropped.
+    # SP/PV captured at (<=) the batch end. Achieved weights are published AT
+    # completion and ramp to a stable plateau over a few seconds, so take the max
+    # in the minute after completion. The window is compared as text so the
+    # timestamp index is used (all values share one UTC offset).
+    window = (
+        "p.timestamp_utc >= :end_ts AND p.timestamp_utc <= "
+        "replace(datetime(substr(:end_ts, 1, 19), '+60 seconds'), ' ', 'T') || '~'"
+    )
     parts = []
     for b in BINS:
         parts.append(f"""
-SELECT e.batch_no, e.start_ts, e.end_ts, e.duration_sec, e.timestamp_utc,
-  'BIN{b}' AS slot,
-  (SELECT n.BIN{b}_NAME FROM neuract__NAMES n WHERE n.timestamp_utc <= e.end_ts ORDER BY n.timestamp_utc DESC LIMIT 1) AS material_name,
-  (SELECT s.BIN{b}_SP  FROM neuract__RECIPE_SETPOINTS s WHERE s.timestamp_utc <= e.end_ts ORDER BY s.timestamp_utc DESC LIMIT 1) AS set_wt,
-  -- Achieved weights are published AT completion and ramp to a stable plateau
-  -- over a few seconds, holding until the next batch: take the max in the
-  -- minute after completion (a "last <= end" read catches 0 or the ramp).
-  (SELECT MAX(p.BIN{b}_PV) FROM neuract__RECIPE_PROCESS_VARIABLES p
-     WHERE julianday(p.timestamp_utc) >= julianday(e.end_ts) AND julianday(p.timestamp_utc) <= julianday(e.end_ts) + 60.0/86400.0) AS ach_wt
-FROM neuract__BATCH_EVENTS e""")
+SELECT 'BIN{b}' AS slot,
+  (SELECT n.BIN{b}_NAME FROM neuract__NAMES n WHERE n.timestamp_utc <= :end_ts ORDER BY n.timestamp_utc DESC LIMIT 1) AS material_name,
+  (SELECT s.BIN{b}_SP FROM neuract__RECIPE_SETPOINTS s WHERE s.timestamp_utc <= :end_ts ORDER BY s.timestamp_utc DESC LIMIT 1) AS set_wt,
+  (SELECT MAX(p.BIN{b}_PV) FROM neuract__RECIPE_PROCESS_VARIABLES p WHERE {window}) AS ach_wt""")
     for h, m in HANDS:
         parts.append(f"""
-SELECT e.batch_no, e.start_ts, e.end_ts, e.duration_sec, e.timestamp_utc,
-  'HAND{h}_M{m}' AS slot,
-  (SELECT n.HAND{h}_NAME{m} FROM neuract__NAMES n WHERE n.timestamp_utc <= e.end_ts ORDER BY n.timestamp_utc DESC LIMIT 1) AS material_name,
-  (SELECT s.HAND{h}_M{m}_SP FROM neuract__RECIPE_SETPOINTS s WHERE s.timestamp_utc <= e.end_ts ORDER BY s.timestamp_utc DESC LIMIT 1) AS set_wt,
-  (SELECT MAX(p.HAND{h}_M{m}_PV) FROM neuract__RECIPE_PROCESS_VARIABLES p
-     WHERE julianday(p.timestamp_utc) >= julianday(e.end_ts) AND julianday(p.timestamp_utc) <= julianday(e.end_ts) + 60.0/86400.0) AS ach_wt
-FROM neuract__BATCH_EVENTS e""")
-    union = "\nUNION ALL\n".join(parts)
-    con.execute("DROP VIEW IF EXISTS neuract__BATCH_MATERIALS")
-    con.execute(f"""
-CREATE VIEW neuract__BATCH_MATERIALS AS
-SELECT *,
+SELECT 'HAND{h}_M{m}' AS slot,
+  (SELECT n.HAND{h}_NAME{m} FROM neuract__NAMES n WHERE n.timestamp_utc <= :end_ts ORDER BY n.timestamp_utc DESC LIMIT 1) AS material_name,
+  (SELECT s.HAND{h}_M{m}_SP FROM neuract__RECIPE_SETPOINTS s WHERE s.timestamp_utc <= :end_ts ORDER BY s.timestamp_utc DESC LIMIT 1) AS set_wt,
+  (SELECT MAX(p.HAND{h}_M{m}_PV) FROM neuract__RECIPE_PROCESS_VARIABLES p WHERE {window}) AS ach_wt""")
+    return "\nUNION ALL\n".join(parts)
+
+
+def materials_select():
+    # Zero-SP zero-PV slots are dropped. Named parameters: batch_no, start_ts, end_ts, duration_sec, timestamp_utc.
+    return f"""
+SELECT :batch_no AS batch_no, :start_ts AS start_ts, :end_ts AS end_ts,
+  :duration_sec AS duration_sec, :timestamp_utc AS timestamp_utc,
+  slot, material_name, set_wt, ach_wt,
   ROUND(COALESCE(ach_wt,0) - COALESCE(set_wt,0), 2) AS error_kg,
   CASE WHEN COALESCE(set_wt,0) <> 0
        THEN ROUND((COALESCE(ach_wt,0) - set_wt) * 100.0 / set_wt, 4) ELSE 0 END AS error_pct
-FROM ({union})
+FROM ({_slot_selects()})
 WHERE COALESCE(set_wt,0) <> 0 OR COALESCE(ach_wt,0) <> 0
-""")
+"""
 
 
+def create_batch_events(con):
+    # Batch events are stored (see refresh_batch_cache): computing them from the raw
+    # log scans every record, which takes about 30 s on a 9 million row log.
+    con.execute("DROP VIEW IF EXISTS neuract__BATCH_EVENTS")
+    con.execute(
+        f"CREATE TABLE IF NOT EXISTS {EVENTS_TABLE} (batch_no, total_count, start_ts, end_ts TEXT, "
+        "duration_sec, recipe_name, timestamp_utc TEXT)"
+    )
+    con.execute(f"CREATE INDEX IF NOT EXISTS idx_{EVENTS_TABLE}_end ON {EVENTS_TABLE}(end_ts)")
+    con.execute(f"CREATE VIEW neuract__BATCH_EVENTS AS SELECT {EVENTS_COLUMNS} FROM {EVENTS_TABLE}")
 
 
-# ---------------------------------------------------------------------------
-# Report-specific views (created by the template build; definitions captured
-# verbatim so ONE script provisions a fresh customer DB):
-#   neuract__RUN_SESSIONS      — per-run sessions (gaps-and-islands over
-#                                RUN_HRS_ALL, WINDOW_DIFF semantics, 15s merge)
-#   neuract__BATCH_REPORT_WIDE — one row per batch, 22 slot triplets pivoted
-#                                from BATCH_MATERIALS (drives per-batch blocks)
-# ---------------------------------------------------------------------------
-RAW_VIEWS = {
-    "neuract__RUN_SESSIONS": r"""CREATE VIEW neuract__RUN_SESSIONS AS
-WITH src AS (
+def create_batch_materials(con):
+    con.execute("DROP VIEW IF EXISTS neuract__BATCH_MATERIALS")
+    con.execute(
+        f"CREATE TABLE IF NOT EXISTS {MATERIALS_TABLE} (batch_no, start_ts, end_ts TEXT, duration_sec, "
+        "timestamp_utc TEXT, slot TEXT, material_name, set_wt, ach_wt, error_kg, error_pct)"
+    )
+    con.execute(f"CREATE INDEX IF NOT EXISTS idx_{MATERIALS_TABLE}_end ON {MATERIALS_TABLE}(end_ts)")
+    con.execute(f"CREATE INDEX IF NOT EXISTS idx_{MATERIALS_TABLE}_batch ON {MATERIALS_TABLE}(batch_no)")
+    con.execute(f"CREATE VIEW neuract__BATCH_MATERIALS AS SELECT {MATERIALS_COLUMNS} FROM {MATERIALS_TABLE}")
+
+
+def refresh_batch_cache(db_path, timeout=30):
+    """Store batches completed since the last refresh; returns the number of new batches.
+
+    The scan runs on a read connection and only the finished rows are written, in one
+    short transaction, so the plant logger is not blocked while this works.
+    """
+    con = sqlite3.connect(str(db_path), timeout=timeout)
+    try:
+        con.execute("PRAGMA query_only = ON")
+        last = con.execute(f"SELECT MAX(end_ts) FROM {EVENTS_TABLE}").fetchone()[0]
+        newest = con.execute("SELECT MAX(timestamp_utc) FROM neuract__BATCH_START_STOP").fetchone()[0]
+        if newest is None or (last is not None and newest <= last):
+            return 0
+        sql, params = events_select(last)
+        events = [e for e in con.execute(sql, params).fetchall() if last is None or e[3] > last]
+        mat_sql = materials_select()
+        materials = []
+        for batch_no, _total, start_ts, end_ts, duration_sec, _recipe, ts in events:
+            materials.extend(
+                con.execute(
+                    mat_sql,
+                    {"batch_no": batch_no, "start_ts": start_ts, "end_ts": end_ts,
+                     "duration_sec": duration_sec, "timestamp_utc": ts},
+                ).fetchall()
+            )
+    finally:
+        con.close()
+    if not events:
+        return 0
+    out = sqlite3.connect(str(db_path), timeout=timeout, isolation_level=None)
+    try:
+        out.execute("BEGIN IMMEDIATE")
+        if out.execute(f"SELECT MAX(end_ts) FROM {EVENTS_TABLE}").fetchone()[0] != last:
+            out.execute("ROLLBACK")
+            return 0
+        out.executemany(f"INSERT INTO {EVENTS_TABLE} ({EVENTS_COLUMNS}) VALUES (?,?,?,?,?,?,?)", events)
+        out.executemany(
+            f"INSERT INTO {MATERIALS_TABLE} ({MATERIALS_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)", materials
+        )
+        out.execute("COMMIT")
+    except Exception:
+        try:
+            out.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+    finally:
+        out.close()
+    return len(events)
+
+
+RUN_SESSIONS_TABLE = "neuract__FP_RUN_SESSIONS"
+CACHE_META_TABLE = "neuract__FP_CACHE_META"
+RUN_SESSION_COLUMNS = (
+    "section_order, section, machine, timestamp_utc, run_date, start_time, end_time, "
+    "duration_sec, shift_no, total_time"
+)
+RUN_SESSIONS_SQL = r"""WITH src AS (
   SELECT section, description, timestamp_utc, total_seconds
   FROM neuract__RUN_HRS_ALL
-  WHERE total_seconds IS NOT NULL
+  WHERE total_seconds IS NOT NULL{since_filter}
 ),
 d AS (
   SELECT section, description, timestamp_utc, total_seconds,
@@ -257,9 +337,139 @@ SELECT
     WHEN CAST(substr(start_ts, 12, 2) AS INTEGER) BETWEEN 14 AND 21 THEN '2'
     ELSE '3'
   END AS shift_no,
-  (dur / 3600) || ':' || printf('%02d', (dur % 3600) / 60) || ':' || printf('%02d', dur % 60) AS total_time
+  (dur / 3600) || ':' || printf('%02d', (dur % 3600) / 60) || ':' || printf('%02d', dur % 60) AS total_time,
+  end_ts AS end_ts
 FROM merged
-WHERE dur > 0""",
+WHERE dur > 0"""
+
+
+def create_run_sessions(con):
+    # Per-run sessions are stored (see refresh_run_sessions): computing them from the
+    # raw run-hour logs reads every record of four large tables on each query.
+    con.execute("DROP VIEW IF EXISTS neuract__RUN_SESSIONS")
+    con.execute(
+        f"CREATE TABLE IF NOT EXISTS {RUN_SESSIONS_TABLE} (section_order, section, machine, timestamp_utc TEXT, "
+        "run_date, start_time, end_time, duration_sec, shift_no, total_time, end_ts TEXT)"
+    )
+    con.execute(f"CREATE INDEX IF NOT EXISTS idx_{RUN_SESSIONS_TABLE}_ts ON {RUN_SESSIONS_TABLE}(timestamp_utc)")
+    con.execute(f"CREATE TABLE IF NOT EXISTS {CACHE_META_TABLE} (name TEXT PRIMARY KEY, value TEXT)")
+    con.execute(f"CREATE VIEW neuract__RUN_SESSIONS AS SELECT {RUN_SESSION_COLUMNS} FROM {RUN_SESSIONS_TABLE}")
+
+
+def _run_hours_newest(con):
+    newest = None
+    for table, _codes in SECTIONS.values():
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            continue
+        value = con.execute(f'SELECT MAX(timestamp_utc) FROM "{table}"').fetchone()[0]
+        if value is not None and (newest is None or value > newest):
+            newest = value
+    return newest
+
+
+def _recompute_from(con, processed_to):
+    # Sessions still running (or ended within 5 minutes) when the cache was last
+    # filled can change; so can any session within 30 s of them (15 s merge rule).
+    # Start from the earliest of those, widening until no stored session straddles it.
+    start = con.execute(
+        f"SELECT MIN(timestamp_utc) FROM {RUN_SESSIONS_TABLE} "
+        "WHERE julianday(end_ts) >= julianday(?) - 300.0/86400.0",
+        (processed_to,),
+    ).fetchone()[0]
+    if start is None:
+        return processed_to
+    while True:
+        earlier = con.execute(
+            f"SELECT MIN(timestamp_utc) FROM {RUN_SESSIONS_TABLE} "
+            "WHERE julianday(end_ts) >= julianday(?) - 30.0/86400.0 AND timestamp_utc < ?",
+            (start, start),
+        ).fetchone()[0]
+        if earlier is None:
+            return start
+        start = earlier
+
+
+RETRY_AFTER_SECONDS = 3600
+
+
+def run_sessions_retry_due(db_path):
+    """False for an hour after a failed refresh, so an unreadable log is not re-scanned on every open."""
+    con = sqlite3.connect(str(db_path), timeout=30)
+    try:
+        row = con.execute(f"SELECT value FROM {CACHE_META_TABLE} WHERE name = 'run_sessions_failed_at'").fetchone()
+    finally:
+        con.close()
+    return row is None or time.time() - float(row[0]) > RETRY_AFTER_SECONDS
+
+
+def note_run_sessions_failure(db_path):
+    try:
+        con = sqlite3.connect(str(db_path), timeout=30)
+        try:
+            con.execute(
+                f"INSERT OR REPLACE INTO {CACHE_META_TABLE} (name, value) VALUES ('run_sessions_failed_at', ?)",
+                (str(time.time()),),
+            )
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        pass
+
+
+def refresh_run_sessions(db_path, timeout=30):
+    """Store run sessions from records newer than the last refresh; returns the rows written."""
+    con = sqlite3.connect(str(db_path), timeout=timeout)
+    try:
+        con.execute("PRAGMA query_only = ON")
+        row = con.execute(f"SELECT value FROM {CACHE_META_TABLE} WHERE name = 'run_sessions_to'").fetchone()
+        processed_to = row[0] if row else None
+        newest = _run_hours_newest(con)
+        if newest is None or (processed_to is not None and newest <= processed_to):
+            return 0
+        since = _recompute_from(con, processed_to) if processed_to is not None else None
+        sql = RUN_SESSIONS_SQL.format(since_filter="" if since is None else " AND timestamp_utc >= :since")
+        rows = con.execute(sql, {} if since is None else {"since": since}).fetchall()
+    finally:
+        con.close()
+    out = sqlite3.connect(str(db_path), timeout=timeout, isolation_level=None)
+    try:
+        out.execute("BEGIN IMMEDIATE")
+        now = out.execute(f"SELECT value FROM {CACHE_META_TABLE} WHERE name = 'run_sessions_to'").fetchone()
+        if (now[0] if now else None) != processed_to:
+            out.execute("ROLLBACK")
+            return 0
+        if since is None:
+            out.execute(f"DELETE FROM {RUN_SESSIONS_TABLE}")
+        else:
+            out.execute(f"DELETE FROM {RUN_SESSIONS_TABLE} WHERE timestamp_utc >= ?", (since,))
+        out.executemany(
+            f"INSERT INTO {RUN_SESSIONS_TABLE} ({RUN_SESSION_COLUMNS}, end_ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows
+        )
+        out.execute(
+            f"INSERT OR REPLACE INTO {CACHE_META_TABLE} (name, value) VALUES ('run_sessions_to', ?)", (newest,)
+        )
+        out.execute("COMMIT")
+    except Exception:
+        try:
+            out.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+    finally:
+        out.close()
+    return len(rows)
+
+
+# ---------------------------------------------------------------------------
+# Report-specific views (created by the template build; definitions captured
+# verbatim so ONE script provisions a fresh customer DB):
+#   neuract__RUN_SESSIONS      — per-run sessions (gaps-and-islands over
+#                                RUN_HRS_ALL, WINDOW_DIFF semantics, 15s merge)
+#   neuract__BATCH_REPORT_WIDE — one row per batch, 22 slot triplets pivoted
+#                                from BATCH_MATERIALS (drives per-batch blocks)
+# ---------------------------------------------------------------------------
+RAW_VIEWS = {
     "neuract__BATCH_REPORT_WIDE": r"""CREATE VIEW neuract__BATCH_REPORT_WIDE AS
 SELECT
   CAST(e.batch_no AS INTEGER) AS batch_no,
@@ -355,9 +565,12 @@ def main(paths):
         create_run_hrs_all(con)
         create_batch_events(con)
         create_batch_materials(con)
+        create_run_sessions(con)
         create_raw_views(con)
         con.commit()
         con.close()
+        refresh_batch_cache(p)
+        refresh_run_sessions(p)
 
 
 if __name__ == "__main__":

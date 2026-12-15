@@ -59,25 +59,46 @@ def test_creates_views_once_and_is_idempotent(tmp_path):
 
 
 @needs_sample
-def test_existing_base_views_are_reused_not_rebuilt(tmp_path):
+def test_existing_run_hours_view_kept_and_batch_views_become_stored(tmp_path):
     db = tmp_path / "log.db"
     shutil.copy(SAMPLE_DB, db)
     con = sqlite3.connect(db)
     base_views.create_run_hrs_all(con)
-    base_views.create_batch_events(con)
-    base_views.create_batch_materials(con)
-    base_views.create_raw_views(con)
-    con.execute("DROP VIEW neuract__BATCH_EVENTS")
-    con.execute("CREATE VIEW neuract__BATCH_EVENTS AS SELECT * FROM (SELECT 1 AS batch_no) WHERE 0")
+    con.execute("DROP VIEW neuract__RUN_HRS_ALL")
+    con.execute(
+        "CREATE VIEW neuract__RUN_HRS_ALL AS SELECT timestamp_utc, 'S' AS section, 'M' AS description, "
+        "0 AS total_seconds FROM neuract__INTAKE_RUN_HRS"
+    )
     con.commit()
-    marker_sql = con.execute("SELECT sql FROM sqlite_master WHERE name='neuract__BATCH_EVENTS'").fetchone()[0]
+    marker_sql = con.execute("SELECT sql FROM sqlite_master WHERE name='neuract__RUN_HRS_ALL'").fetchone()[0]
     con.close()
-    fv.ensure_feedplant_views(db)
+    assert fv.ensure_feedplant_views(db) is True
     con = sqlite3.connect(db)
-    after = con.execute("SELECT sql FROM sqlite_master WHERE name='neuract__BATCH_EVENTS'").fetchone()[0]
+    after = con.execute("SELECT sql FROM sqlite_master WHERE name='neuract__RUN_HRS_ALL'").fetchone()[0]
+    stored = con.execute(f"SELECT COUNT(*) FROM {base_views.EVENTS_TABLE}").fetchone()[0]
+    viewed = con.execute("SELECT COUNT(*) FROM neuract__BATCH_EVENTS").fetchone()[0]
     con.close()
     assert after == marker_sql
-    assert fv.MARKER_VIEW not in _names(db)
+    assert stored == viewed > 0
+
+
+@needs_sample
+def test_new_batches_are_added_without_changing_stored_ones(tmp_path):
+    db = tmp_path / "log.db"
+    shutil.copy(SAMPLE_DB, db)
+    assert fv.ensure_feedplant_views(db) is True
+    con = sqlite3.connect(db)
+    before = con.execute(f"SELECT * FROM {base_views.EVENTS_TABLE} ORDER BY end_ts").fetchall()
+    con.execute(f"DELETE FROM {base_views.EVENTS_TABLE} WHERE end_ts = ?", (before[-1][3],))
+    con.execute(f"DELETE FROM {base_views.MATERIALS_TABLE} WHERE end_ts = ?", (before[-1][3],))
+    con.commit()
+    con.close()
+    assert base_views.refresh_batch_cache(db) >= 1
+    con = sqlite3.connect(db)
+    after = con.execute(f"SELECT * FROM {base_views.EVENTS_TABLE} ORDER BY end_ts").fetchall()
+    con.close()
+    assert after == before
+    assert base_views.refresh_batch_cache(db) == 0
 
 
 def _raw_db(path):
@@ -114,3 +135,23 @@ def test_read_only_db_is_left_alone_and_does_not_raise(tmp_path):
     finally:
         db.chmod(0o644)
     assert db.read_bytes() == before
+
+
+@needs_sample
+def test_run_sessions_refresh_matches_a_full_rebuild(tmp_path):
+    db = tmp_path / "log.db"
+    shutil.copy(SAMPLE_DB, db)
+    assert fv.ensure_feedplant_views(db) is True
+    con = sqlite3.connect(db)
+    full = con.execute(f"SELECT {base_views.RUN_SESSION_COLUMNS}, end_ts FROM {base_views.RUN_SESSIONS_TABLE} ORDER BY 1,2,3,4").fetchall()
+    assert full
+    cut = full[len(full) // 2][3]
+    con.execute(f"DELETE FROM {base_views.RUN_SESSIONS_TABLE} WHERE timestamp_utc >= ?", (cut,))
+    con.execute(f"UPDATE {base_views.CACHE_META_TABLE} SET value = ? WHERE name = 'run_sessions_to'", (cut,))
+    con.commit()
+    con.close()
+    assert base_views.refresh_run_sessions(db) > 0
+    con = sqlite3.connect(db)
+    again = con.execute(f"SELECT {base_views.RUN_SESSION_COLUMNS}, end_ts FROM {base_views.RUN_SESSIONS_TABLE} ORDER BY 1,2,3,4").fetchall()
+    con.close()
+    assert again == full
