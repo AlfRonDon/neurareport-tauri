@@ -43,13 +43,16 @@ def _object_names(con: sqlite3.Connection) -> set[str]:
     return {str(r[0]) for r in con.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
 
 
-def _refresh(path: Path) -> None:
+def _refresh(path: Path, batch_done: threading.Event | None = None) -> None:
     try:
         added = base_views.refresh_batch_cache(path)
         if added:
             logger.info("feedplant_batches_stored db=%s new=%d", path.name, added)
     except Exception as exc:
         logger.warning("feedplant_batch_refresh_failed db=%s reason=%s", path.name, exc)
+    finally:
+        if batch_done is not None:
+            batch_done.set()
     try:
         if base_views.run_sessions_retry_due(path):
             base_views.refresh_run_sessions(path)
@@ -59,6 +62,7 @@ def _refresh(path: Path) -> None:
 
 
 _BUILDS: dict[str, threading.Thread] = {}
+_BATCH_DONE: dict[str, threading.Event] = {}
 _BUILDS_LOCK = threading.Lock()
 
 
@@ -68,22 +72,34 @@ def _start_background_refresh(path: Path) -> None:
         running = _BUILDS.get(key)
         if running is not None and running.is_alive():
             return
-        worker = threading.Thread(target=_refresh, args=(path,), name="feedplant-cache", daemon=True)
+        batch_done = threading.Event()
+        worker = threading.Thread(target=_refresh, args=(path, batch_done), name="feedplant-cache", daemon=True)
         _BUILDS[key] = worker
+        _BATCH_DONE[key] = batch_done
         worker.start()
 
 
 CACHE_DEPENDENT = ("BATCH_EVENTS", "BATCH_MATERIALS", "BATCH_REPORT_WIDE", "FEED_BATCH", "RUN_SESSION", "RUN_SECTIONS", "FP_")
+SESSION_DEPENDENT = ("RUN_SESSION", "RUN_SECTIONS", "FP_RUN")
 
 
 def wait_cache_ready(db_path: str | Path, table: str | None = None) -> None:
-    """Block until a background cache build for this DB has finished, when the table reads from the cache."""
+    """Block until the background cache build this table reads from has finished.
+
+    Batch tables only wait for the batch cache; run-session tables wait for the whole build.
+    """
     if table is not None and not any(name in table for name in CACHE_DEPENDENT):
         return
+    key = str(Path(db_path).resolve())
     with _BUILDS_LOCK:
-        worker = _BUILDS.get(str(Path(db_path).resolve()))
-    if worker is not None and worker.is_alive():
-        worker.join()
+        worker = _BUILDS.get(key)
+        batch_done = _BATCH_DONE.get(key)
+    if worker is None or not worker.is_alive():
+        return
+    if table is not None and batch_done is not None and not any(name in table for name in SESSION_DEPENDENT):
+        batch_done.wait()
+        return
+    worker.join()
 
 
 def _upgrade_report_views(path: Path) -> None:

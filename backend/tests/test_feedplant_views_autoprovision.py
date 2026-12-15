@@ -188,3 +188,20 @@ def test_background_build_returns_at_once_and_reads_wait_for_it(tmp_path):
     con.close()
     assert stored > 0
     assert len(SQLiteDataFrameLoader(db).frame("neuract__FEED_BATCHES")) == stored
+
+
+def test_batch_reads_do_not_wait_for_the_run_sessions_build(tmp_path, monkeypatch):
+    import threading
+
+    release = threading.Event()
+    monkeypatch.setattr(base_views, "run_sessions_retry_due", lambda path: True)
+    monkeypatch.setattr(base_views, "refresh_run_sessions", lambda path: release.wait(30))
+    db = tmp_path / "log.db"
+    shutil.copy(SAMPLE_DB, db)
+    assert fv.ensure_feedplant_views(db, background=True) is True
+    fv.wait_cache_ready(db, "neuract__FEED_BATCHES")
+    worker = fv._BUILDS[str(db.resolve())]
+    assert worker.is_alive()
+    release.set()
+    fv.wait_cache_ready(db, "neuract__RUN_SESSION_ROWS")
+    assert not worker.is_alive()

@@ -19,9 +19,13 @@ Usage:
     python create_feedplant_views.py /path/to/log.db
 """
 
+import logging
 import sqlite3
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+
+logger = logging.getLogger("neura.feedplant.views")
 
 SECTIONS = {
     # section label -> (table, [machine codes])  (code X_YY -> cols MC_X_YY_HRS/MIN/SEC)
@@ -361,7 +365,13 @@ def _run_hours_newest(con):
     for table, _codes in SECTIONS.values():
         if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
             continue
-        value = con.execute(f'SELECT MAX(timestamp_utc) FROM "{table}"').fetchone()[0]
+        try:
+            value = con.execute(f'SELECT MAX(timestamp_utc) FROM "{table}"').fetchone()[0]
+        except sqlite3.OperationalError:
+            raise
+        except sqlite3.DatabaseError as exc:
+            logger.warning("feedplant_run_hours_table_unreadable table=%s reason=%s", table, exc)
+            continue
         if value is not None and (newest is None or value > newest):
             newest = value
     return newest
@@ -417,6 +427,37 @@ def note_run_sessions_failure(db_path):
         pass
 
 
+def _section_rows(db_path, since, timeout):
+    """Sessions per section, one thread each; a section whose table is unreadable is skipped, not fatal."""
+    suffix = "" if since is None else " AND timestamp_utc >= :since"
+
+    def one(section):
+        con = sqlite3.connect(str(db_path), timeout=timeout)
+        try:
+            con.execute("PRAGMA query_only = ON")
+            params = {"section": section}
+            if since is not None:
+                params["since"] = since
+            return con.execute(RUN_SESSIONS_SQL.format(since_filter=" AND section = :section" + suffix), params).fetchall()
+        finally:
+            con.close()
+
+    with ThreadPoolExecutor(max_workers=len(SECTIONS)) as pool:
+        futures = {name: pool.submit(one, name) for name in SECTIONS}
+    rows, failed = [], {}
+    for name, future in futures.items():
+        try:
+            rows.extend(future.result())
+        except sqlite3.OperationalError:
+            raise
+        except sqlite3.DatabaseError as exc:
+            logger.warning("feedplant_run_sessions_section_skipped section=%s reason=%s", name, exc)
+            failed[name] = exc
+    if failed and len(failed) == len(SECTIONS):
+        raise next(iter(failed.values()))
+    return rows
+
+
 def refresh_run_sessions(db_path, timeout=30):
     """Store run sessions from records newer than the last refresh; returns the rows written."""
     con = sqlite3.connect(str(db_path), timeout=timeout)
@@ -428,10 +469,9 @@ def refresh_run_sessions(db_path, timeout=30):
         if newest is None or (processed_to is not None and newest <= processed_to):
             return 0
         since = _recompute_from(con, processed_to) if processed_to is not None else None
-        sql = RUN_SESSIONS_SQL.format(since_filter="" if since is None else " AND timestamp_utc >= :since")
-        rows = con.execute(sql, {} if since is None else {"since": since}).fetchall()
     finally:
         con.close()
+    rows = _section_rows(db_path, since, timeout)
     out = sqlite3.connect(str(db_path), timeout=timeout, isolation_level=None)
     try:
         out.execute("BEGIN IMMEDIATE")
